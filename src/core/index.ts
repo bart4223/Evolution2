@@ -5,3 +5,4 @@ export * from "./habitat.ts";
 export * from "./rng.ts";
 export * from "./rules.ts";
 export * from "./samples.ts";
+export * from "./pacing.ts";

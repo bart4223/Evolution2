@@ -24,7 +24,7 @@ Not included (for now):
 
 - TypeScript, esbuild builds a single file `dist/Evolution.html`
 - DOM-free core (`src/core`: habitat, rules, colonies, biotopes, samples, colors), tested with `node:test` and checked generation by generation against an independent reference implementation (`test/reference.ts`)
-- UI kept separate (`src/ui.ts`, `src/page.html`), drawn on a canvas (only moving parts redrawn, devicePixelRatio respected)
+- UI kept separate (`src/ui/*`, `src/page.html`): movable windows, one shared animation loop that runs only while something runs or changes, canvas drawing with devicePixelRatio, palette for light and dark appearance
 - The generation step works on two buffers (old/new): births and deaths take effect only at the end of the generation, exactly as in Conway's rules
 - Browser check with Playwright against the local file
 - Published as an artifact, the Mac app shows the same artifact
@@ -63,10 +63,14 @@ Decided while reading the old source (all tested):
 
 Optional fields: `description`, `edge` (default `bounded`), `process` (default Game of Life; `{ "type": "modulo2" }` or `{ "type": "rule", "rule": "B36/S23" }`), `colonies`, `cells` (`color`, `age`), and `random` (`{ "min": 200, "max": 400, "seed": 1 }`, scatters single creatures like the original's random Sample07; without `seed` every load differs). Colonies without `color` get a random green.
 
-## Usage (draft)
+## Usage
 
-- Click places a creature, ALT-click removes it (as in the original)
-- Console docked at the bottom, e.g. `habitat.new 60 40`, `process life`, `colony.place SpaceInvader 10 5`, `biotope.load Sample01`, `start`, `step`, `help`
+- The grey bar on top opens windows: **New habitat** (width and height), **Open sample**, and **Run all / Stop all / Step all**
+- Every habitat lives in its own movable window with Start/Stop, Step, Clear, Reset, speed, zoom, grid, process, edge, sample, and the tool to place things
+- Click places a creature, ALT-click removes it, dragging paints or erases
+- Choose a colony under **Place** to see a preview under the pointer and click to place it (the clicked cell is its top-left corner)
+- **Color**: Auto gives colonies a random green like the original and hand-placed creatures black (shown in the ink color of the appearance)
+- Console (phase 4), e.g. `habitat.new 60 40`, `colony.place SpaceInvader 10 5`, `biotope.load Sample01`, `start`, `step`, `help`
 
 ## Commands
 

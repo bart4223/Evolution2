@@ -25,15 +25,18 @@ DOM-free core, fully tested.
 - Milestone: `npm test` green (58 of 58)
 
 ## Phase 2 – Habitat window
-- [ ] Habitat window with canvas, grid on/off, zoom
-- [ ] Start, stop, single step, speed, shared ticker
-- [ ] Click places a creature, ALT-click removes it
-- [ ] Display generation, count, maximum count, maximum age
-- [ ] Age colors as in the original (`ageColor` is ready in the core)
-- [ ] Place colonies from a selection
-- [ ] Dark mode automatically following the system setting (including the canvas palette)
-- [ ] Several habitat windows side by side
+- [x] Habitat window (movable, like the panels in Classify) with canvas, grid on/off, zoom 2–24 (default 7)
+- [x] Start/Stop, single step, Clear, Reset (back to the biotope the window was opened with), speed 1–60 generations per second, one shared animation loop, speed independent of the screen's frame rate (`Pacer` in the core)
+- [x] Click places a creature, ALT-click removes it, dragging paints or erases
+- [x] Display of generation, count, maximum count, maximum age
+- [x] Age colors as in the original (10, 20, 30), with their own tones in dark mode
+- [x] Place colonies from a list of 12 (without the single cell), with a preview under the pointer, origin is the top-left cell, color Auto (random green like the original) or a named color
+- [x] Process per window: Game of Life, ModuloTwo, or a free rule (B36/S23) with live check; edge bounded/torus per window; load a sample into a window
+- [x] Dark mode automatically following the system setting, black creatures stay visible (drawn as ink)
+- [x] Several habitat windows side by side, new windows are placed to the right or in a new row; header drags the window; New habitat (3–500 per side), Open sample, Run all, Stop all, Step all
+- [x] Tests: 72 unit tests, browser check with a fake clock (glider travels, click/ALT-click/drag, colonies, speeds, windows, dragging, process/rule/edge, light and dark)
 - Milestone: Game of Life runs visibly, a glider travels
+- Note: the JSON text box of the phase 1 core page is gone, the editor dialog in phase 3 replaces it
 
 ## Phase 3 – Biotopes and files
 - [x] Biotope format (JSON) with validation and error messages (done in phase 1)
