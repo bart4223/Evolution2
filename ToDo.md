@@ -40,7 +40,13 @@ DOM-free core, fully tested.
 - [ ] Load and save (file dialog without filter, download as `.json`)
 - [x] Biotopes 01–08 from the original as samples (done in phase 1)
 - [ ] Useful new samples (glider gun, pulsars, ModuloTwo patterns, torus examples)
-- [ ] Biotope editor with a hint per field, live validation (errors block, hints are notes only), clicking a sample updates the editor
+- [ ] Biotope editor dialog like the config editor in Classify:
+  - form for name, description, size, process (with rule field), edge, and random scatter, plus a list of colonies and cells with one row each (Up/Down/Copy/Remove, Add)
+  - a hint per field with its limits, and a description per row
+  - live validation with the existing `validateBiotope` (errors block Load/Save, notes are hints only, shown with the field path)
+  - the raw JSON text field stays available and can be collapsed (button at the top with the editor tools); when collapsed, Load takes the form
+  - clicking a sample, opening a file, and restore update the open editor
+  - preview of the colonies in the habitat on Load
 - Milestone: all samples load and run
 
 ## Phase 4 – Console and app
