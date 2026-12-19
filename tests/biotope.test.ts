@@ -7,6 +7,8 @@ import {
   createRng,
   formatColor,
   parseBiotope,
+  NEW_SAMPLES,
+  ORIGINAL_SAMPLES,
   SAMPLES,
   stringifyBiotope,
   validateBiotope,
@@ -137,9 +139,11 @@ describe("biotope to habitat", () => {
   });
 });
 
-describe("the eight samples of the original", () => {
+describe("the samples", () => {
   it("are all valid", () => {
-    assert.equal(SAMPLES.length, 8);
+    assert.equal(ORIGINAL_SAMPLES.length, 8);
+    assert.equal(SAMPLES.length, ORIGINAL_SAMPLES.length + NEW_SAMPLES.length);
+    assert.equal(new Set(SAMPLES.map((s) => s.name)).size, SAMPLES.length);
     for (const s of SAMPLES) {
       const r = validateBiotope(JSON.parse(JSON.stringify(s)));
       assert.deepEqual(r.errors, [], s.name);
@@ -156,7 +160,7 @@ describe("the eight samples of the original", () => {
       Sample06: 5,
       Sample08: 44,
     };
-    for (const s of SAMPLES) {
+    for (const s of ORIGINAL_SAMPLES) {
       const h = createHabitat(s, createRng(1));
       if (s.name === "Sample07") {
         assert.ok(h.stats.count > 150 && h.stats.count <= 400, `Sample07 has ${h.stats.count}`);
@@ -183,5 +187,31 @@ describe("the eight samples of the original", () => {
     const count = (b: Biotope, seed: number): number => createHabitat(b, createRng(seed)).stats.count;
     assert.equal(count(seeded, 1), count(seeded, 2));
     assert.notEqual(count(base, 1), count(base, 2));
+  });
+});
+
+describe("the new samples", () => {
+  const step = (name: string, n: number): ReturnType<typeof createHabitat> => {
+    const b = SAMPLES.find((x) => x.name === name) as Biotope;
+    const h = createHabitat(b, createRng(1));
+    for (let i = 0; i < n; i++) h.step();
+    return h;
+  };
+  it("the spaceships on the torus keep their 27 creatures", () => {
+    assert.equal(step("Sample11", 0).stats.count, 27);
+    assert.equal(step("Sample11", 400).stats.count, 27);
+  });
+  it("Diehard dies in generation 130", () => {
+    assert.ok(step("Sample16", 129).stats.count > 0);
+    assert.equal(step("Sample16", 130).stats.count, 0);
+  });
+  it("the glider gun keeps growing", () => {
+    assert.ok(step("Sample09", 300).stats.count > step("Sample09", 150).stats.count);
+  });
+  it("the Seeds sample explodes", () => {
+    assert.ok(step("Sample15", 60).stats.count > 1000);
+  });
+  it("the ModuloTwo sample copies itself", () => {
+    assert.equal(step("Sample14", 1).stats.count, 8);
   });
 });

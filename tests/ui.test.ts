@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { DARK, displayColor, LIGHT, paletteFor } from "../src/ui/palette.ts";
 import { effectiveCell, MAX_CANVAS } from "../src/ui/render.ts";
 import { clampSize } from "../src/ui/habitat-window.ts";
+import { safeFileName } from "../src/ui/files.ts";
 
 describe("display colors", () => {
   it("black creatures take the ink color so they stay visible in dark mode", () => {
@@ -45,5 +46,17 @@ describe("window sizes", () => {
     assert.equal(clampSize(9999), 500);
     assert.equal(clampSize(40.4), 40);
     assert.equal(clampSize(Number.NaN), 80);
+  });
+});
+
+describe("file names", () => {
+  it("keeps letters, digits, space and . _ - only", () => {
+    assert.equal(safeFileName("Sample09"), "Sample09.json");
+    assert.equal(safeFileName("Gosper glider gun"), "Gosper glider gun.json");
+    assert.equal(safeFileName("a/b\\c:d*e?"), "a_b_c_d_e_.json");
+    assert.equal(safeFileName("Größe & Zahl #1"), "Größe _ Zahl _1.json");
+    assert.equal(safeFileName("  "), "Biotope.json");
+    assert.equal(safeFileName("already.JSON"), "already.JSON");
+    assert.equal(safeFileName("..hidden"), "hidden.json");
   });
 });

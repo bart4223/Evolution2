@@ -12,6 +12,7 @@ Included:
 - Edge: bounded (as in the original) or torus
 - Creatures with color (inherited from a neighbor) and age, statistics (generation, count, maximum count, maximum age)
 - The 13 colonies of the original (Simple, Blinker, Toad, Clock, Bipole, Tripole, Skid, Pentomino, Lost, Octogone, Pulsator, Porpoise, SpaceInvader) and biotopes 01–08 from the original (80 x 80 cells)
+- New colonies (Block, Beehive, lightweight Spaceship, Pulsar, Pentadecathlon, Acorn, Diehard, Gosper glider gun) and new biotopes 09–16
 - **Biotopes as JSON** (instead of hard-coded), load, save, editor with help and live validation
 - **Console** with inline suggestion while typing and tab completion, command table as the single source
 - "Modern look" checkbox, dark mode automatically following the system setting, restore on start, Mac app
@@ -65,11 +66,12 @@ Optional fields: `description`, `edge` (default `bounded`), `process` (default G
 
 ## Usage
 
-- The grey bar on top opens windows: **New habitat** (width and height), **Open sample**, and **Run all / Stop all / Step all**
-- Every habitat lives in its own movable window with Start/Stop, Step, Clear, Reset, speed, zoom, grid, process, edge, sample, and the tool to place things
+- The grey bar on top opens windows: **New habitat** (width and height), **Open sample**, **Open file…** (a biotope JSON file), **Editor**, and **Run all / Stop all / Step all**
+- Every habitat lives in its own movable window with Start/Stop, Step, Clear, Reset, Edit… (biotope into the editor), Save… (current creatures as a JSON file), speed, zoom, grid, process, edge, sample, and the tool to place things
 - Click places a creature, ALT-click removes it, dragging paints or erases
 - Choose a colony under **Place** to see a preview under the pointer and click to place it (the clicked cell is its top-left corner)
 - **Color**: Auto gives colonies a random green like the original and hand-placed creatures black (shown in the ink color of the appearance)
+- **Editor**: a form for every part of the biotope file (name, description, size, process, edge, random scatter, lists of colonies and cells with Up/Down/Copy/Remove). Fields are checked while you type: errors mark the field and block Load/Save, notes (e.g. a colony partly outside the habitat) only inform. *Show text* reveals the JSON, which stays in sync both ways. Load goes into a new window or an existing one.
 - Console (phase 4), e.g. `habitat.new 60 40`, `colony.place SpaceInvader 10 5`, `biotope.load Sample01`, `start`, `step`, `help`
 
 ## Commands

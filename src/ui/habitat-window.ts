@@ -2,6 +2,7 @@ import type { Biotope, Habitat, ProcessSpec } from "../core/index.ts";
 import {
   BIOTOPE_FORMAT,
   BIOTOPE_VERSION,
+  captureBiotope,
   COLONIES,
   createHabitat,
   DEFAULT_COLOR,
@@ -35,6 +36,10 @@ export interface WindowHost {
   workspace: Workspace;
   message(text: string, bad?: boolean): void;
   closed(w: HabitatWindow): void;
+  /** Opens the biotope in the editor. */
+  edit(b: Biotope): void;
+  /** Saves the biotope as a file. */
+  save(b: Biotope): void;
 }
 
 /** An empty biotope of the given size: the start of a new, blank habitat. */
@@ -104,6 +109,8 @@ export class HabitatWindow implements Tickable {
     this.stepBtn = h("button", { textContent: "Step", "data-role": "step" });
     const clearBtn = h("button", { textContent: "Clear", "data-role": "clear" });
     const resetBtn = h("button", { textContent: "Reset", title: "Back to the biotope this window was opened with", "data-role": "reset" });
+    const editBtn = h("button", { textContent: "Edit…", title: "Open the biotope this window was opened with in the editor", "data-role": "edit" });
+    const saveBtn = h("button", { textContent: "Save…", title: "Save the creatures as they are now to a JSON file", "data-role": "save" });
 
     const speed = h("input", { type: "range", min: 1, max: 60, value: 10, "data-role": "speed" });
     this.speedLabel = h("span", { class: "val", textContent: "10/s" });
@@ -134,7 +141,7 @@ export class HabitatWindow implements Tickable {
     const body = h(
       "div",
       { class: "pb" },
-      row(this.startBtn, this.stepBtn, clearBtn, resetBtn, label("Speed", speed, this.speedLabel)),
+      row(this.startBtn, this.stepBtn, clearBtn, resetBtn, editBtn, saveBtn, label("Speed", speed, this.speedLabel)),
       row(label("Zoom", zoom), label("Grid", gridBox), label("Process", this.processSel, this.ruleInput), label("Edge", this.edgeSel), sampleSel),
       row(label("Place", toolSel), label("Color", this.colorSel), h("span", { class: "hint", textContent: "Click places, ALT-click removes" })),
       viewport,
@@ -151,6 +158,8 @@ export class HabitatWindow implements Tickable {
       this.touch();
     });
     resetBtn.addEventListener("click", () => this.load(this.source));
+    editBtn.addEventListener("click", () => this.host.edit(this.source));
+    saveBtn.addEventListener("click", () => this.host.save(this.snapshot()));
     speed.addEventListener("input", () => {
       this.pacer.rate = Number(speed.value);
       this.speedLabel.textContent = `${speed.value}/s`;
@@ -212,6 +221,11 @@ export class HabitatWindow implements Tickable {
     this.syncControls();
     this.host.message(`${source.name}${source.description ? ": " + source.description : ""}`);
     this.touch();
+  }
+
+  /** The creatures as they are now, as a biotope (for saving). */
+  snapshot(): Biotope {
+    return captureBiotope(this.habitat, this.source.name, this.process, this.source.description);
   }
 
   setRunning(on: boolean): void {

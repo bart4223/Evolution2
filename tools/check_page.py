@@ -1,5 +1,6 @@
-# Browser check of dist/Evolution.html (phase 2: habitat windows). Usage: python3 tools/check_page.py
+# Browser check of dist/Evolution.html (phases 2 and 3: habitat windows, biotope editor, files). Usage: python3 tools/check_page.py
 # Checks run against a fake clock, so speeds and generations are exact.
+import json
 import pathlib
 import re
 import sys
@@ -192,6 +193,176 @@ def run(scheme):
         pg.screenshot(path=f"/tmp/evo_phase2_{scheme}.png")
         pg.click(f'{panel(3)} [data-role=close]')
         assert pg.locator(".panel").count() == 2
+
+        # ---------- phase 3: editor and files ----------
+        ED = ".panel.editor"
+
+        def ed(role):
+            return f"{ED} [data-role={role}]"
+
+        def habitat_ids():
+            return pg.evaluate("Array.from(document.querySelectorAll('.panel[data-habitat]')).map(p => Number(p.dataset.habitat))")
+
+        def newest(before):
+            pg.wait_for_function(f"document.querySelectorAll('.panel[data-habitat]').length > {len(before)}")
+            tick()
+            return [i for i in habitat_ids() if i not in before][-1]
+
+        assert pg.locator(ED).count() == 0
+        pg.click("#editorBtn")
+        tick()
+        assert pg.locator(ED).count() == 1
+        e = pg.locator(ED).bounding_box()
+        for i in range(pg.locator(".panel[data-habitat]").count()):
+            c = pg.locator(".panel[data-habitat]").nth(i).bounding_box()
+            overlap = e["x"] < c["x"] + c["width"] and c["x"] < e["x"] + e["width"] and e["y"] < c["y"] + c["height"] and c["y"] < e["y"] + e["height"]
+            assert not overlap, ("editor overlaps a window", e, c)
+        assert pg.input_value(ed("ed-name")) == "New biotope"
+        assert "OK" in pg.inner_text(ed("ed-status"))
+        pg.click("#editorBtn")                       # a second click only brings it to the front
+        assert pg.locator(ED).count() == 1
+
+        # sample into the form
+        pg.select_option(ed("ed-sample"), "Sample09")
+        assert pg.input_value(ed("ed-name")) == "Sample09"
+        assert pg.input_value(ed("ed-width")) == "100" and pg.input_value(ed("ed-height")) == "60"
+        assert pg.locator(f"{ED} [data-role=ed-colonies] .erow").count() == 1
+        assert pg.input_value(f"{ED} [data-role=ed-colonies] [data-role=ed-f-type]") == "GliderGun"
+        assert "OK" in pg.inner_text(ed("ed-status"))
+
+        # live checking: a wrong value blocks Load and Save and marks the field
+        pg.fill(ed("ed-width"), "x")
+        assert "bad" in pg.get_attribute(ed("ed-width"), "class")
+        assert pg.is_disabled(ed("ed-load")) and pg.is_disabled(ed("ed-save"))
+        assert "width" in pg.inner_text(ed("ed-status"))
+        assert "integer" in pg.inner_text(f"{ED} .fe[data-for=width]")
+        pg.fill(ed("ed-width"), "100")
+        assert "bad" not in pg.get_attribute(ed("ed-width"), "class")
+        assert not pg.is_disabled(ed("ed-load"))
+
+        # rows: Add, Copy, Remove, Up
+        pg.click(ed("ed-colony-add"))
+        assert pg.locator(f"{ED} [data-role=ed-colonies] .erow").count() == 2
+        pg.locator(f"{ED} [data-role=ed-colonies] .erow").nth(1).locator("[data-role=ed-copy]").click()
+        assert pg.locator(f"{ED} [data-role=ed-colonies] .erow").count() == 3
+        pg.locator(f"{ED} [data-role=ed-colonies] .erow").nth(2).locator("[data-role=ed-remove]").click()
+        assert pg.locator(f"{ED} [data-role=ed-colonies] .erow").count() == 2
+        row = pg.locator(f"{ED} [data-role=ed-colonies] .erow").nth(1)
+        row.locator("[data-role=ed-f-type]").select_option("Pulsar")
+        row.locator("[data-role=ed-f-x]").fill("60")
+        row.locator("[data-role=ed-f-y]").fill("10")
+        row.locator("[data-role=ed-up]").click()
+        assert pg.locator(f"{ED} [data-role=ed-colonies] .erow").nth(0).locator("[data-role=ed-f-type]").input_value() == "Pulsar"
+        # a row problem is shown at the row
+        pg.locator(f"{ED} [data-role=ed-colonies] .erow").nth(0).locator("[data-role=ed-f-x]").fill("")
+        assert "bad" in pg.locator(f"{ED} [data-role=ed-colonies] .erow").nth(0).locator("[data-role=ed-f-x]").get_attribute("class")
+        assert "integer" in pg.inner_text(f"{ED} .fe[data-for='colonies[0]']")
+        pg.locator(f"{ED} [data-role=ed-colonies] .erow").nth(0).locator("[data-role=ed-f-x]").fill("60")
+        # a row beyond the border only gives a note
+        pg.locator(f"{ED} [data-role=ed-colonies] .erow").nth(0).locator("[data-role=ed-f-x]").fill("95")
+        assert "outside" in pg.inner_text(f"{ED} .fe[data-for='colonies[0]']")
+        assert not pg.is_disabled(ed("ed-load"))
+        pg.locator(f"{ED} [data-role=ed-colonies] .erow").nth(0).locator("[data-role=ed-f-x]").fill("60")
+
+        # the text
+        assert not pg.is_visible(ed("ed-text"))
+        pg.click(ed("ed-text-toggle"))
+        assert pg.is_visible(ed("ed-text"))
+        text = pg.input_value(ed("ed-text"))
+        assert '"Pulsar"' in text and '"GliderGun"' in text and json.loads(text)["width"] == 100
+        pg.fill(ed("ed-text"), json.dumps({"format": "evolution-biotope", "version": 1, "name": "FromText", "width": 12, "height": 12,
+                                            "colonies": [{"type": "Blinker", "x": 3, "y": 3}]}))
+        assert pg.input_value(ed("ed-name")) == "FromText" and pg.input_value(ed("ed-width")) == "12"
+        assert pg.locator(f"{ED} [data-role=ed-colonies] .erow").count() == 1
+        pg.fill(ed("ed-text"), "{")
+        assert "Text:" in pg.inner_text(ed("ed-status")) and pg.is_disabled(ed("ed-load"))
+        pg.click(ed("ed-restore"))
+        assert pg.input_value(ed("ed-name")) == "New biotope" or pg.input_value(ed("ed-name")) == "Sample09"
+        pg.select_option(ed("ed-sample"), "Sample09")
+        pg.locator(f"{ED} [data-role=ed-colonies] .erow").nth(0).locator("[data-role=ed-f-type]").select_option("Pulsar")
+        pg.locator(f"{ED} [data-role=ed-colonies] .erow").nth(0).locator("[data-role=ed-f-x]").fill("60")
+        pg.locator(f"{ED} [data-role=ed-colonies] .erow").nth(0).locator("[data-role=ed-f-y]").fill("10")
+        pg.click(ed("ed-colony-add"))
+        pg.locator(f"{ED} [data-role=ed-colonies] .erow").nth(1).locator("[data-role=ed-f-type]").select_option("GliderGun")
+        pg.locator(f"{ED} [data-role=ed-colonies] .erow").nth(1).locator("[data-role=ed-f-x]").fill("2")
+        pg.locator(f"{ED} [data-role=ed-colonies] .erow").nth(1).locator("[data-role=ed-f-y]").fill("2")
+        pg.locator(f"{ED} [data-role=ed-colonies] .erow").nth(1).locator("[data-role=ed-f-color]").fill("#2e9e4f")
+        pg.click(ed("ed-cell-add"))
+        assert pg.locator(f"{ED} [data-role=ed-cells] .erow").count() == 1
+
+        # Load into a new window: 48 (Pulsar) + 36 (gun) + 1 (cell at 0,0)
+        before = habitat_ids()
+        pg.select_option(ed("ed-target"), "new")
+        pg.click(ed("ed-load"))
+        w_new = newest(before)
+        assert num(w_new, "Creatures") == 85, counts(w_new)
+        assert "100 × 60" in pg.inner_text(f'{panel(w_new)} .ps')
+
+        # Load into an existing window replaces it
+        w_old = habitat_ids()[0]
+        pg.click(ed("ed-target"))
+        assert pg.locator(f"{ED} [data-role=ed-target] option").count() >= 3
+        pg.select_option(ed("ed-target"), str(w_old))
+        pg.click(ed("ed-load"))
+        assert num(w_old, "Creatures") == 85 and "100 × 60" in pg.inner_text(f'{panel(w_old)} .ps')
+
+        # the open editor follows samples opened from the controller
+        pg.select_option("#sample", "Sample10")
+        pg.click("#openBtn")
+        assert pg.input_value(ed("ed-name")) == "Sample10"
+        # Edit… sends a window's biotope to the editor
+        pg.click(f'{panel(w_new)} [data-role=edit]')
+        assert pg.input_value(ed("ed-name")) == "Sample09"
+
+        # Save: editor and window
+        with pg.expect_download() as dl:
+            pg.click(ed("ed-save"))
+        d = dl.value
+        assert d.suggested_filename == "Sample09.json", d.suggested_filename
+        path = "/tmp/evo_saved_editor.json"
+        d.save_as(path)
+        saved = json.loads(open(path).read())
+        assert saved["format"] == "evolution-biotope" and saved["width"] == 100 and len(saved["colonies"]) == 2 and len(saved["cells"]) == 1
+
+        pg.click(f'{panel(w_new)} [data-role=start]')
+        pg.clock.run_for(700)
+        pg.click(f'{panel(w_new)} [data-role=start]')
+        count_now = num(w_new, "Creatures")
+        gen_now = num(w_new, "Generation")
+        with pg.expect_download() as dl2:
+            pg.click(f'{panel(w_new)} [data-role=save]')
+        path2 = "/tmp/evo_saved_window.json"
+        dl2.value.save_as(path2)
+        snap = json.loads(open(path2).read())
+        assert len(snap["cells"]) == count_now and snap["colonies"] == [], (len(snap["cells"]), count_now)
+
+        # Open file: the saved snapshot comes back as a new window with the same creatures
+        before = habitat_ids()
+        with pg.expect_file_chooser() as fc:
+            pg.click("#fileBtn")
+        fc.value.set_files(path2)
+        w_file = newest(before)
+        assert num(w_file, "Creatures") == count_now and num(w_file, "Generation") == 0, counts(w_file)
+        assert pg.input_value(ed("ed-name")) == "Sample09"
+        # and a broken file only gives a message
+        open("/tmp/evo_broken.json", "w").write('{"format": "evolution-biotope", "version": 1, "name": "X", "width": 0, "height": 5}')
+        with pg.expect_file_chooser() as fc:
+            pg.click("#fileBtn")
+        fc.value.set_files("/tmp/evo_broken.json")
+        pg.wait_for_function("document.querySelector('#message').textContent.includes('width')")
+        assert "width" in pg.inner_text("#message") and "bad" in pg.get_attribute("#message", "class")
+        assert not [i for i in habitat_ids() if i > w_file]
+        # file open inside the editor fills the form only
+        n_windows = pg.locator(".panel[data-habitat]").count()
+        with pg.expect_file_chooser() as fc:
+            pg.click(ed("ed-file"))
+        fc.value.set_files(path)
+        tick()
+        assert pg.input_value(ed("ed-name")) == "Sample09" and pg.locator(".panel[data-habitat]").count() == n_windows
+
+        pg.screenshot(path=f"/tmp/evo_phase3_{scheme}.png")
+        pg.click(ed("ed-close"))
+        assert pg.locator(ED).count() == 0
         b.close()
 
 

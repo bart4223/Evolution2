@@ -4,6 +4,8 @@ import type { Habitat as HabitatType } from "../src/core/index.ts";
 import {
   ageColor,
   COLONIES,
+  EXTRA_COLONIES,
+  ORIGINAL_COLONIES,
   createRng,
   findColony,
   formatColor,
@@ -45,7 +47,7 @@ describe("rules", () => {
 
 describe("colony catalog", () => {
   it("has the 13 colonies of the original with their cell counts", () => {
-    const counts = Object.fromEntries(COLONIES.map((c) => [c.id, c.points.length]));
+    const counts = Object.fromEntries(ORIGINAL_COLONIES.map((c) => [c.id, c.points.length]));
     assert.deepEqual(counts, {
       Simple: 1,
       Blinker: 3,
@@ -61,6 +63,16 @@ describe("colony catalog", () => {
       Porpoise: 18,
       SpaceInvader: 44,
     });
+  });
+  it("lists the originals first, then the new patterns", () => {
+    assert.deepEqual(
+      COLONIES.map((c) => c.id),
+      [...ORIGINAL_COLONIES, ...EXTRA_COLONIES].map((c) => c.id),
+    );
+    assert.equal(new Set(COLONIES.map((c) => c.id)).size, COLONIES.length);
+    assert.equal(findColony("GliderGun")?.points.length, 36);
+    assert.equal(findColony("Pulsar")?.points.length, 48);
+    assert.equal(findColony("Spaceship")?.points.length, 9);
   });
   it("has unique, non-negative points", () => {
     for (const c of COLONIES) {
@@ -321,5 +333,58 @@ describe("statistics, age and color", () => {
     assert.equal(parseColor("#fff"), undefined);
     assert.equal(formatColor(0x2e9e4f), "#2e9e4f");
     assert.equal(formatColor(0x00b7), "#0000b7");
+  });
+});
+
+describe("new patterns behave as known from the literature", () => {
+  const run = (id: string, size: number, generations: number): HabitatType => {
+    const h = habitat(size, size);
+    h.placeColony(id, Math.floor(size / 2) - 10, Math.floor(size / 2) - 10);
+    for (let i = 0; i < generations; i++) h.step();
+    return h;
+  };
+  it("still lifes do not change", () => {
+    for (const id of ["Block", "Beehive"]) {
+      const before = cellsOf(run(id, 40, 0));
+      assert.deepEqual(sorted(cellsOf(run(id, 40, 5))), sorted(before), id);
+    }
+  });
+  it("the pulsar has period 3", () => {
+    const start = sorted(cellsOf(run("Pulsar", 60, 0)));
+    assert.notDeepEqual(sorted(cellsOf(run("Pulsar", 60, 1))), start);
+    assert.notDeepEqual(sorted(cellsOf(run("Pulsar", 60, 2))), start);
+    assert.deepEqual(sorted(cellsOf(run("Pulsar", 60, 3))), start);
+  });
+  it("the pentadecathlon seed becomes a period-15 oscillator with 12 creatures", () => {
+    const a = sorted(cellsOf(run("Pentadecathlon", 80, 15)));
+    const b = sorted(cellsOf(run("Pentadecathlon", 80, 30)));
+    assert.equal(a.length, 12);
+    assert.deepEqual(a, b);
+  });
+  it("the lightweight spaceship moves 2 cells in 4 generations", () => {
+    const h0 = run("Spaceship", 60, 0);
+    const h1 = run("Spaceship", 60, 4);
+    const shift = (h: HabitatType): number => Math.min(...[...cellsOf(h)].map((k) => Number(k.split(",")[0])));
+    assert.equal(h1.stats.count, 9);
+    assert.equal(Math.abs(shift(h1) - shift(h0)), 2);
+  });
+  it("the glider gun adds 5 creatures every 30 generations", () => {
+    const h = habitat(200, 200);
+    h.placeColony("GliderGun", 5, 5);
+    for (let i = 0; i < 30; i++) h.step();
+    const a = h.stats.count;
+    for (let i = 0; i < 30; i++) h.step();
+    const b = h.stats.count;
+    for (let i = 0; i < 30; i++) h.step();
+    assert.equal(b - a, 5);
+    assert.equal(h.stats.count - b, 5);
+  });
+  it("Diehard vanishes after exactly 130 generations", () => {
+    const h = habitat(200, 200);
+    h.placeColony("Diehard", 90, 90);
+    for (let i = 0; i < 129; i++) h.step();
+    assert.ok(h.stats.count > 0);
+    h.step();
+    assert.equal(h.stats.count, 0);
   });
 });

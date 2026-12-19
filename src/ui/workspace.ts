@@ -14,9 +14,7 @@ export class Workspace {
     panel.style.zIndex = String(++this.z);
     this.root.appendChild(panel);
     this.place(panel);
-    panel.addEventListener("pointerdown", () => {
-      panel.style.zIndex = String(++this.z);
-    });
+    panel.addEventListener("pointerdown", () => this.raise(panel));
     let dx = 0;
     let dy = 0;
     let dragging = false;
@@ -44,6 +42,15 @@ export class Workspace {
     this.last = panel;
   }
 
+  /** Brings the panel in front of the others. */
+  raise(panel: HTMLElement): void {
+    panel.style.zIndex = String(++this.z);
+  }
+
+  contains(panel: HTMLElement): boolean {
+    return this.root.contains(panel);
+  }
+
   remove(panel: HTMLElement): void {
     if (this.last === panel) this.last = null;
     panel.remove();
@@ -60,7 +67,11 @@ export class Workspace {
     let x = 0;
     let y = 0;
     const prev = this.last;
-    if (prev && this.root.contains(prev)) {
+    if (!prev || !this.root.contains(prev)) {
+      // the previous panel is gone: start a new row below the others, never on top of them
+      const others = Array.from(this.root.children).filter((el) => el !== panel);
+      if (others.length > 0) y = this.bottom(panel) + gap;
+    } else {
       const right = prev.offsetLeft + prev.offsetWidth + gap;
       if (right + panel.offsetWidth <= width) {
         x = right;
