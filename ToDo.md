@@ -6,36 +6,40 @@ Status: [ ] open, [~] in progress, [x] done. Each phase is tested by Bart4223 be
 - [x] Read the original (README, file tree, CustomHabitat, GameOfLife2D, ModuloTwo2D, SpaceInvaderColony)
 - [x] Goal, scope, technology, biotope format (README.md)
 - [x] Phases and milestones (this file)
-- [ ] Plan confirmed by Bart4223
+- [x] Plan confirmed by Bart4223 (2026-12-18)
 
 ## Phase 1 – Core
 DOM-free core, fully tested.
-- [ ] Project skeleton: TypeScript, esbuild, `node:test`, `dist/Evolution.html`
-- [ ] Grid with creatures (color, age), two buffers, generation step
-- [ ] Game of Life process (Moore neighborhood, birth at 3, survival at 2 or 3)
-- [ ] ModuloTwo process (birth at an odd, death at an even neighbor count)
-- [ ] Free rules as birth/survival lists (e.g. `B3/S23`)
-- [ ] Edge: bounded or torus
-- [ ] Color inheritance: newborns take the color of a random living neighbor (random source injectable for testing)
-- [ ] Statistics: generation, count, maximum count, maximum age
-- [ ] Colony catalog from the original (read coordinates from the old source, not from memory)
-- [ ] Tests with known patterns: blinker, toad, block, glider, ModuloTwo replicator
-- Milestone: `npm test` green
+- [x] Project skeleton: TypeScript, esbuild, `node:test`, `dist/Evolution.html`
+- [x] Habitat with creatures (color, age), two buffers, generation step
+- [x] Game of Life process (Moore neighborhood, birth at 3, survival at 2 or 3)
+- [x] ModuloTwo process (birth at an odd, death at an even neighbor count)
+- [x] Free rules as birth/survival lists (e.g. `B3/S23`)
+- [x] Edge: bounded or torus
+- [x] Color inheritance: newborns take the color of a random living neighbor (random source injectable for testing)
+- [x] Statistics: generation, count, maximum count, maximum age
+- [x] Colony catalog: all 13 colonies, coordinates read from the old source
+- [x] Biotope format (JSON) with validation, load, save, samples 01–08 (pulled forward from phase 3, the core needs it)
+- [x] Tests: 58, including every colony compared with an independent reference for 60 generations, glider, blinker, ModuloTwo replication
+- [x] Core check page `dist/Evolution.html` (plain, light/dark), browser check with Playwright
+- Milestone: `npm test` green (58 of 58)
 
 ## Phase 2 – Habitat window
 - [ ] Habitat window with canvas, grid on/off, zoom
 - [ ] Start, stop, single step, speed, shared ticker
 - [ ] Click places a creature, ALT-click removes it
 - [ ] Display generation, count, maximum count, maximum age
+- [ ] Age colors as in the original (`ageColor` is ready in the core)
 - [ ] Place colonies from a selection
 - [ ] Dark mode automatically following the system setting (including the canvas palette)
 - [ ] Several habitat windows side by side
 - Milestone: Game of Life runs visibly, a glider travels
 
 ## Phase 3 – Biotopes and files
-- [ ] Biotope format (JSON) with validation and error messages
+- [x] Biotope format (JSON) with validation and error messages (done in phase 1)
 - [ ] Load and save (file dialog without filter, download as `.json`)
-- [ ] Biotopes 01–08 from the original as samples, plus useful new samples (glider gun, pulsars, ModuloTwo patterns, torus examples)
+- [x] Biotopes 01–08 from the original as samples (done in phase 1)
+- [ ] Useful new samples (glider gun, pulsars, ModuloTwo patterns, torus examples)
 - [ ] Biotope editor with a hint per field, live validation (errors block, hints are notes only), clicking a sample updates the editor
 - Milestone: all samples load and run
 
@@ -50,7 +54,6 @@ DOM-free core, fully tested.
 
 ## Phase 5 – Extras (scope decided by Bart4223 after phase 4)
 - [ ] Step back/forward with history
-- [ ] Age coloring (young and old creatures distinguishable)
 - [ ] Compare view: two processes on the same starting state
 - [ ] More rule sets (HighLife, Seeds, Day and Night)
 - [ ] Real evolution: mutation of color/rules, competition between colonies

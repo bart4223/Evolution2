@@ -11,7 +11,7 @@ Included:
 - Processes: Game of Life and ModuloTwo from the original, plus freely configurable rules (birth/survival as number lists)
 - Edge: bounded (as in the original) or torus
 - Creatures with color (inherited from a neighbor) and age, statistics (generation, count, maximum count, maximum age)
-- Colonies (Simple, Bipole, Blinker, Clock, Lost, Octogone, Pentomino, Porpoise, Pulsator, Skid, SpaceInvader, Toad, Tripole, Protozoa) and biotopes 01–08 from the original
+- The 13 colonies of the original (Simple, Blinker, Toad, Clock, Bipole, Tripole, Skid, Pentomino, Lost, Octogone, Pulsator, Porpoise, SpaceInvader) and biotopes 01–08 from the original (80 x 80 cells)
 - **Biotopes as JSON** (instead of hard-coded), load, save, editor with help and live validation
 - **Console** with inline suggestion while typing and tab completion, command table as the single source
 - "Modern look" checkbox, dark mode automatically following the system setting, restore on start, Mac app
@@ -23,13 +23,25 @@ Not included (for now):
 ## Technology
 
 - TypeScript, esbuild builds a single file `dist/Evolution.html`
-- DOM-free core (`src/core`: grid, rules, processes, colonies, biotopes, file format), tested with `node:test`
+- DOM-free core (`src/core`: habitat, rules, colonies, biotopes, samples, colors), tested with `node:test` and checked generation by generation against an independent reference implementation (`test/reference.ts`)
 - UI kept separate (`src/ui.ts`, `src/page.html`), drawn on a canvas (only moving parts redrawn, devicePixelRatio respected)
 - The generation step works on two buffers (old/new): births and deaths take effect only at the end of the generation, exactly as in Conway's rules
 - Browser check with Playwright against the local file
 - Published as an artifact, the Mac app shows the same artifact
 
-## Biotope format (draft, JSON)
+## Differences from the original
+
+Decided while reading the old source (all tested):
+- Births and deaths are applied together at the end of a generation. The original did exactly this too (it collected them in lists), so Game of Life behaves like Conway's rules
+- A habitat without creatures does not count generations (as in the original)
+- Survivors age by one in every process. In the original ModuloTwo creatures never aged, because that process forgot to call `Mature()`
+- Age colors: 10–19 dark green, 20–29 dark gray, 30 and older gray. The original used "> 30" for the last step, so age 30 exactly kept its color
+- Colonies are cut off at the edge of a bounded habitat (the original would have crashed) and wrap around on a torus
+- Colonies without a given color get one of three greens (dark, plain, bright) at random, like the original's Color.GREEN with `darker()`/`brighter()`
+- ModuloTwo is the life-like rule B1357/S1357, so it shares the engine with Game of Life (B3/S23)
+- Skid is a glider and Pentomino is the R-pentomino
+
+## Biotope format (JSON, as built in phase 1)
 
 ```json
 {
@@ -44,15 +56,23 @@ Not included (for now):
     { "type": "SpaceInvader", "x": 10, "y": 5, "color": "#2e9e4f" }
   ],
   "cells": [
-    { "x": 3, "y": 4, "color": "#c0392b" }
+    { "x": 3, "y": 4, "color": "#c0392b", "age": 12 }
   ]
 }
 ```
+
+Optional fields: `description`, `edge` (default `bounded`), `process` (default Game of Life; `{ "type": "modulo2" }` or `{ "type": "rule", "rule": "B36/S23" }`), `colonies`, `cells` (`color`, `age`), and `random` (`{ "min": 200, "max": 400, "seed": 1 }`, scatters single creatures like the original's random Sample07; without `seed` every load differs). Colonies without `color` get a random green.
 
 ## Usage (draft)
 
 - Click places a creature, ALT-click removes it (as in the original)
 - Console docked at the bottom, e.g. `habitat.new 60 40`, `process life`, `colony.place SpaceInvader 10 5`, `biotope.load Sample01`, `start`, `step`, `help`
+
+## Commands
+
+- `npm test` runs the core tests
+- `npm run build` writes `dist/Evolution.html`
+- `python3 tools/check_page.py` checks the built page in a browser (Playwright)
 
 ## Documents
 
