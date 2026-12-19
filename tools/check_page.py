@@ -24,6 +24,7 @@ def run(scheme):
         pg.on("pageerror", lambda e: errors.append(str(e)))
         pg.clock.install()
         pg.goto(URL)
+        pg.wait_for_selector('.panel[data-habitat]')
 
         def tick(ms=50):
             pg.clock.run_for(ms)
@@ -120,7 +121,7 @@ def run(scheme):
         before = g
         pg.clock.run_for(1000)
         g = num(2, "Generation") - before
-        assert 58 <= g <= 62, g
+        assert 58 <= g <= 64, g      # 1000 ms plus the 50 ms of the count read
         pg.click(f'{panel(2)} [data-role=start]')
         stopped = num(2, "Generation")
         pg.clock.run_for(500)
@@ -209,6 +210,8 @@ def run(scheme):
             return [i for i in habitat_ids() if i not in before][-1]
 
         assert pg.locator(ED).count() == 0
+        pg.click("#conToggle")                        # the docked console would cover the lower editor rows
+        pg.set_viewport_size({"width": 1400, "height": 2000})
         pg.click("#editorBtn")
         tick()
         assert pg.locator(ED).count() == 1
@@ -311,7 +314,7 @@ def run(scheme):
         pg.click("#openBtn")
         assert pg.input_value(ed("ed-name")) == "Sample10"
         # Edit… sends a window's biotope to the editor
-        pg.click(f'{panel(w_new)} [data-role=edit]')
+        pg.locator(f'{panel(w_new)} [data-role=edit]').dispatch_event('click')
         assert pg.input_value(ed("ed-name")) == "Sample09"
 
         # Save: editor and window
@@ -363,10 +366,245 @@ def run(scheme):
         pg.screenshot(path=f"/tmp/evo_phase3_{scheme}.png")
         pg.click(ed("ed-close"))
         assert pg.locator(ED).count() == 0
+        pg.set_viewport_size({"width": 1400, "height": 1000})
+        pg.click("#conToggle")
+        b.close()
+
+
+def run4(scheme):
+    store = {}          # the fake private db, shared by all page loads of this run
+    downloads = []
+    menus = []
+    with sync_playwright() as p:
+        b = p.chromium.launch()
+        ctx = b.new_context(color_scheme=scheme, viewport={"width": 1400, "height": 1000})
+        ctx.expose_function("py_db_get", lambda path: store.get(path))
+        ctx.expose_function("py_db_set", lambda path, data: store.__setitem__(path, data))
+        ctx.expose_function("py_download", lambda name, data: downloads.append((name, data)))
+        ctx.add_init_script("""
+          window.__menus = []; window.__icon = null;
+          window.claude = { use: async (n) => {
+            if (n === 'user') return { id: async () => 'u_test' };
+            if (n === 'db') return { doc: (path) => ({
+              get: async () => { const d = await window.py_db_get(path); return { exists: d !== null && d !== undefined, data: () => (d ? JSON.parse(d) : undefined) }; },
+              set: async (data) => { await window.py_db_set(path, JSON.stringify(data)); } }) };
+            if (n === 'downloads') return { save: async ({ filename, data }) => { await window.py_download(filename, data); } };
+            if (n === 'desktop') return { Menu: { setApplicationMenu: async (t) => { window.__menus.push(t); } },
+              app: { dock: { setIcon: async (u) => { window.__icon = u; return { written: true }; } } } };
+            return null; } };
+        """)
+
+        def load():
+            pg = ctx.new_page()
+            pg.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+            pg.on("pageerror", lambda e: errors.append(str(e)))
+            pg.clock.install()
+            pg.goto(URL)
+            pg.wait_for_selector(".panel[data-habitat]")
+            pg.clock.run_for(100)
+            return pg
+
+        pg = load()
+
+        def tick(ms=50):
+            pg.clock.run_for(ms)
+
+        def log():
+            tick()
+            return pg.inner_text("#conLog")
+
+        def cmd(line):
+            pg.fill("#conInput", line)
+            pg.press("#conInput", "Enter")
+            tick()
+
+        def ghost():
+            return pg.inner_text("#conGhost .sug")
+
+        def hab(n):
+            return f'.panel[data-habitat="{n}"]'
+
+        def stat(n, key):
+            tick()
+            m = re.search(key + r" (\d+)", pg.inner_text(hab(n) + " [data-role=counts]"))
+            return int(m.group(1))
+
+        # --- the console: suggestion, Tab, running commands
+        assert pg.is_visible("#console") and "Type help" in log()
+        pg.focus("#conInput")
+        pg.type("#conInput", "hab")
+        assert ghost() == "itat.new" or ghost().startswith("itat."), ghost()
+        pg.press("#conInput", "Tab")
+        assert pg.input_value("#conInput") == "habitat."
+        pg.press("#conInput", "Tab")                                      # nothing more to add: the options are listed
+        assert "habitat.new" in log() and "habitat.select" in log()      # the options are listed
+        pg.type("#conInput", "n")
+        assert ghost() == "ew"
+        pg.press("#conInput", "Tab")
+        assert pg.input_value("#conInput") == "habitat.new "
+        assert ghost() == "[width] [height]"                              # hint, not completable
+        pg.type("#conInput", "30 20")
+        pg.press("#conInput", "Enter")
+        tick()
+        assert pg.locator(".panel[data-habitat]").count() == 2
+        assert "30 × 20" in pg.inner_text(hab(2) + " .ps")
+        assert "> habitat.new 30 20" in log() and "Habitat 2" in log()
+        pg.press("#conInput", "ArrowUp")
+        assert pg.input_value("#conInput") == "habitat.new 30 20"
+        pg.press("#conInput", "Escape")
+        assert pg.input_value("#conInput") == ""
+
+        # help lists every command of the table
+        names = re.findall(r'\{ name: "([a-z.]+)"', open("src/core/commands.ts").read())
+        assert len(names) >= 30
+        cmd("help")
+        text = log()
+        for n in names:
+            assert n in text, n
+        cmd("help colony.place")
+        assert "colony.place <colony> <x> <y> [color]" in log()
+
+        # errors are red lines and change nothing
+        cmd("bogus")
+        cmd("colony.place nope 1 1")
+        cmd("habitat.new 2")
+        errs = pg.locator("#conLog .l.err").all_inner_texts()
+        assert any("Unknown command" in e for e in errs) and any("not a colony" in e for e in errs) and any("width must be" in e for e in errs), errs
+        assert pg.locator(".panel[data-habitat]").count() == 2
+
+        # commands on the current window (window 2 is current after habitat.new)
+        cmd("colony.place Block 3 3 green")
+        assert stat(2, "Creatures") == 4
+        cmd("creature.add 10 10 red")
+        assert stat(2, "Creatures") == 5
+        cmd("creature.remove 10 10")
+        assert stat(2, "Creatures") == 4
+        cmd("creature.add 99 99")
+        assert "outside the habitat" in pg.locator("#conLog .l.err").last.inner_text()
+        cmd("step 3")
+        assert stat(2, "Generation") == 3
+        cmd("stats")
+        assert "generation 3, creatures 4" in log()
+        cmd("speed 30")
+        assert pg.input_value(hab(2) + " [data-role=speed]") == "30" and "30/s" in pg.inner_text(hab(2))
+        cmd("zoom 10")
+        assert pg.input_value(hab(2) + " [data-role=zoom]") == "10"
+        cmd("grid off")
+        assert not pg.is_checked(hab(2) + " [data-role=grid]")
+        cmd("grid")
+        assert pg.is_checked(hab(2) + " [data-role=grid]")
+        cmd("edge torus")
+        assert "torus" in pg.inner_text(hab(2) + " .ps")
+        cmd("process B36/S23")
+        assert "Rule B36/S23" in pg.inner_text(hab(2) + " .ps")
+        cmd("process B9")
+        assert "digits 0 to 8" in pg.locator("#conLog .l.err").last.inner_text()
+        cmd("process life")
+        cmd("start")
+        pg.clock.run_for(1000)
+        assert stat(2, "Generation") >= 10
+        cmd("step")
+        assert "running" in pg.locator("#conLog .l.err").last.inner_text()
+        cmd("stop")
+        g = stat(2, "Generation")
+        pg.clock.run_for(500)
+        assert stat(2, "Generation") == g
+        cmd("habitat.list")
+        assert "* 2" in log() and "  1" in log()
+        cmd("habitat.select 1")
+        cmd("clear")
+        assert stat(1, "Creatures") == 0
+        cmd("colony.place Block 3 3 green")
+        cmd("zoom 9")
+        cmd("biotope.load 9 new")
+        tick()
+        assert pg.locator(".panel[data-habitat]").count() == 3 and "100 × 60" in pg.inner_text(hab(3) + " .ps")
+        cmd("habitat.close")
+        assert pg.locator(".panel[data-habitat]").count() == 2
+        cmd("habitat.select 1")
+        cmd("biotope.list")
+        assert "Sample16" in log()
+        cmd("colony.list")
+        assert "GliderGun" in log()
+
+        # --- Modern look and Restore, saved in the private db
+        assert "modern" not in (pg.get_attribute("body", "class") or "")
+        pg.check("#modernBox")
+        assert "modern" in pg.get_attribute("body", "class")
+        cmd("look")                                      # toggles back
+        assert "modern" not in (pg.get_attribute("body", "class") or "") and not pg.is_checked("#modernBox")
+        cmd("look modern")
+        assert pg.is_checked("#modernBox")
+        pg.screenshot(path=f"/tmp/evo_phase4_modern_{scheme}.png")
+        cmd("restore on")
+        assert pg.is_checked("#restoreBox")
+        pg.clock.run_for(1500)
+        saved = json.loads(store["data/users/u_test/settings"])
+        assert saved["modern"] is True and saved["restore"] is True and len(saved["windows"]) == 2, saved.keys()
+        w1 = [w for w in saved["windows"] if w["zoom"] == 9][0]
+        assert len(w1["snapshot"]["cells"]) == 4
+
+        # log save goes through the downloads capability
+        pg.click("#conSave")
+        tick()
+        pg.wait_for_function("true")
+        assert downloads and downloads[-1][0] == "Evolution log.txt", downloads
+        assert "> habitat.new 30 20" in downloads[-1][1] and "! Unknown command" in downloads[-1][1]
+
+        # console hide is remembered too
+        cmd("console.toggle")
+        assert "closed" in pg.get_attribute("#console", "class") and not pg.is_visible("#conLog")
+        pg.clock.run_for(1500)
+        assert json.loads(store["data/users/u_test/settings"])["consoleOpen"] is False
+
+        # --- reload: the windows come back
+        pg.close()
+        pg = load()
+        assert "modern" in pg.get_attribute("body", "class") and pg.is_checked("#modernBox") and pg.is_checked("#restoreBox")
+        assert pg.locator(".panel[data-habitat]").count() == 2
+        assert "Restored 2 windows" in pg.inner_text("#message")
+        by_zoom = {pg.input_value(f'{hab(i)} [data-role=zoom]'): i for i in (1, 2)}
+        assert "9" in by_zoom, by_zoom
+        assert stat(by_zoom["9"], "Creatures") == 4 and stat(by_zoom["9"], "Generation") == 0
+        assert not pg.is_visible("#conLog")                                    # the hidden console is restored too
+        pg.click("#conToggle")
+        assert pg.is_visible("#conLog")
+        pg.screenshot(path=f"/tmp/evo_phase4_restored_{scheme}.png")
+
+        # restore off: next start opens the default window, the look stays
+        cmd("restore off")
+        pg.clock.run_for(1500)
+        assert json.loads(store["data/users/u_test/settings"])["windows"] == []
+        pg.close()
+        pg = load()
+        assert pg.locator(".panel[data-habitat]").count() == 1 and stat(1, "Creatures") == 59
+        assert "modern" in pg.get_attribute("body", "class") and not pg.is_checked("#restoreBox")
+
+        # --- the installed app: icon and menu from the command table
+        assert pg.evaluate("window.__icon").startswith("data:image/png;base64,")
+        m = pg.evaluate("window.__menus.length")
+        assert m >= 1
+        labels = pg.evaluate("window.__menus[window.__menus.length - 1].map(x => x.label || x.role)")
+        assert labels == ["File", "editMenu", "Simulation", "Habitat", "View"], labels
+        accels = pg.evaluate("window.__menus[0][0].submenu.map(x => x.accelerator)")
+        assert accels[0] == "CmdOrCtrl+1" and all(a is None or a.startswith("CmdOrCtrl+") for a in accels)
+        before = pg.locator(".panel[data-habitat]").count()
+        pg.evaluate("window.__menus[window.__menus.length - 1][0].submenu[0].click({})")           # File > New Habitat
+        tick()
+        assert pg.locator(".panel[data-habitat]").count() == before + 1
+        pg.evaluate("window.__menus[window.__menus.length - 1].find(x => x.label === 'View').submenu[0].click({ checked: false })")   # Modern Look off
+        tick()
+        assert "modern" not in (pg.get_attribute("body", "class") or "")
+        assert pg.evaluate("window.__menus[window.__menus.length - 1].find(x => x.label === 'View').submenu[0].checked") is False
+        pg.evaluate("window.__menus[window.__menus.length - 1].find(x => x.label === 'Simulation').submenu[0].click({})")           # Run All
+        pg.clock.run_for(600)
+        assert stat(1, "Generation") >= 5
+        pg.screenshot(path=f"/tmp/evo_phase4_classic_{scheme}.png")
         b.close()
 
 
 for scheme in ("light", "dark"):
     run(scheme)
+    run4(scheme)
 print("console errors:", errors or "none")
 sys.exit(1 if errors else 0)

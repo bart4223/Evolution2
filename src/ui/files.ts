@@ -34,7 +34,7 @@ async function downloadsApi(): Promise<DownloadsApi | null> {
 }
 
 function linkDownload(filename: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  const url = URL.createObjectURL(new Blob([text], { type: filename.toLowerCase().endsWith(".txt") ? "text/plain" : "application/json" }));
   const a = document.createElement("a");
   a.href = url;
   a.download = filename;

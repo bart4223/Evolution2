@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { DARK, displayColor, LIGHT, paletteFor } from "../src/ui/palette.ts";
 import { effectiveCell, MAX_CANVAS } from "../src/ui/render.ts";
 import { clampSize } from "../src/ui/habitat-window.ts";
+import { menuTemplate } from "../src/ui/desktop.ts";
 import { safeFileName } from "../src/ui/files.ts";
 
 describe("display colors", () => {
@@ -58,5 +59,27 @@ describe("file names", () => {
     assert.equal(safeFileName("  "), "Biotope.json");
     assert.equal(safeFileName("already.JSON"), "already.JSON");
     assert.equal(safeFileName("..hidden"), "hidden.json");
+  });
+});
+
+describe("application menu", () => {
+  it("is built from the command table and runs the same command lines", () => {
+    const ran: string[] = [];
+    const menu = menuTemplate((l) => ran.push(l), false);
+    assert.deepEqual(menu.map((m) => m.label ?? m.role), ["File", "editMenu", "Simulation", "Habitat", "View"]);
+    const all = menu.flatMap((m) => m.submenu ?? []);
+    assert.ok(all.length >= 14);
+    for (const item of all) item.click?.({ checked: true });
+    assert.ok(ran.includes("habitat.new") && ran.includes("run.all") && ran.includes("log.save") && ran.includes("look modern"));
+    const look = all.find((i) => i.type === "checkbox");
+    assert.equal(look?.checked, false);
+    ran.length = 0;
+    look?.click?.({ checked: false });
+    assert.deepEqual(ran, ["look classic"]);
+    assert.equal(menuTemplate(() => undefined, true).flatMap((m) => m.submenu ?? []).find((i) => i.type === "checkbox")?.checked, true);
+  });
+  it("never uses Cmd+Q and keeps the edit menu role", () => {
+    const text = JSON.stringify(menuTemplate(() => undefined, false));
+    assert.ok(!text.includes("+Q") && text.includes("editMenu"));
   });
 });

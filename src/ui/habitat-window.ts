@@ -1,4 +1,4 @@
-import type { Biotope, Habitat, ProcessSpec } from "../core/index.ts";
+import type { Biotope, Habitat, ProcessSpec, WindowState } from "../core/index.ts";
 import {
   BIOTOPE_FORMAT,
   BIOTOPE_VERSION,
@@ -8,6 +8,8 @@ import {
   DEFAULT_COLOR,
   findColony,
   MAX_SIZE,
+  MAX_SNAPSHOT_CELLS,
+  NAMED_COLORS,
   Pacer,
   parseRule,
   processName,
@@ -23,12 +25,7 @@ import type { Workspace } from "./workspace.ts";
 /** Colors offered for creatures and colonies placed by hand. */
 const COLORS: ReadonlyArray<{ id: string; label: string; value: number | undefined }> = [
   { id: "auto", label: "Auto", value: undefined },
-  { id: "black", label: "Black", value: 0x000000 },
-  { id: "green", label: "Green", value: 0x2e9e4f },
-  { id: "red", label: "Red", value: 0xc0392b },
-  { id: "blue", label: "Blue", value: 0x2a6fdb },
-  { id: "orange", label: "Orange", value: 0xe67e22 },
-  { id: "purple", label: "Purple", value: 0x8e44ad },
+  ...Object.entries(NAMED_COLORS).map(([id, value]) => ({ id, label: id.charAt(0).toUpperCase() + id.slice(1), value })),
 ];
 
 export interface WindowHost {
@@ -40,6 +37,10 @@ export interface WindowHost {
   edit(b: Biotope): void;
   /** Saves the biotope as a file. */
   save(b: Biotope): void;
+  /** Something worth remembering changed (window opened, closed, edited, moved). */
+  changed(): void;
+  /** The window was clicked: it becomes the current one for the console commands. */
+  focused(w: HabitatWindow): void;
 }
 
 /** An empty biotope of the given size: the start of a new, blank habitat. */
@@ -92,6 +93,9 @@ export class HabitatWindow implements Tickable {
   private ruleInput: HTMLInputElement;
   private edgeSel: HTMLSelectElement;
   private colorSel: HTMLSelectElement;
+  private speedInput!: HTMLInputElement;
+  private zoomInput!: HTMLInputElement;
+  private gridBox!: HTMLInputElement;
 
   constructor(id: number, source: Biotope, host: WindowHost) {
     this.id = id;
@@ -112,10 +116,10 @@ export class HabitatWindow implements Tickable {
     const editBtn = h("button", { textContent: "Edit…", title: "Open the biotope this window was opened with in the editor", "data-role": "edit" });
     const saveBtn = h("button", { textContent: "Save…", title: "Save the creatures as they are now to a JSON file", "data-role": "save" });
 
-    const speed = h("input", { type: "range", min: 1, max: 60, value: 10, "data-role": "speed" });
+    const speed = (this.speedInput = h("input", { type: "range", min: 1, max: 60, value: 10, "data-role": "speed" }));
     this.speedLabel = h("span", { class: "val", textContent: "10/s" });
-    const zoom = h("input", { type: "range", min: 2, max: 24, value: this.zoom, "data-role": "zoom" });
-    const gridBox = h("input", { type: "checkbox", checked: true, "data-role": "grid" });
+    const zoom = (this.zoomInput = h("input", { type: "range", min: 2, max: 24, value: this.zoom, "data-role": "zoom" }));
+    const gridBox = (this.gridBox = h("input", { type: "checkbox", checked: true, "data-role": "grid" }));
 
     this.processSel = h("select", { "data-role": "process" });
     this.processSel.append(option("life", "Game of Life"), option("modulo2", "ModuloTwo"), option("rule", "Rule…"));
@@ -153,37 +157,18 @@ export class HabitatWindow implements Tickable {
     closeBtn.addEventListener("click", () => this.destroy());
     this.startBtn.addEventListener("click", () => this.setRunning(!this.running));
     this.stepBtn.addEventListener("click", () => this.stepOnce());
-    clearBtn.addEventListener("click", () => {
-      this.habitat.clear();
-      this.touch();
-    });
+    clearBtn.addEventListener("click", () => this.clear());
     resetBtn.addEventListener("click", () => this.load(this.source));
     editBtn.addEventListener("click", () => this.host.edit(this.source));
     saveBtn.addEventListener("click", () => this.host.save(this.snapshot()));
-    speed.addEventListener("input", () => {
-      this.pacer.rate = Number(speed.value);
-      this.speedLabel.textContent = `${speed.value}/s`;
-    });
-    zoom.addEventListener("input", () => {
-      this.zoom = Number(zoom.value);
-      this.touch();
-    });
-    gridBox.addEventListener("change", () => {
-      this.grid = gridBox.checked;
-      this.touch();
-    });
-    this.processSel.addEventListener("change", () => this.applyProcess());
-    this.ruleInput.addEventListener("input", () => this.applyProcess());
+    speed.addEventListener("input", () => this.setSpeed(Number(speed.value)));
+    zoom.addEventListener("input", () => this.setZoom(Number(zoom.value)));
+    gridBox.addEventListener("change", () => this.setGrid(gridBox.checked));
+    this.processSel.addEventListener("change", () => void this.applyProcess());
+    this.ruleInput.addEventListener("input", () => void this.applyProcess());
     this.edgeSel.addEventListener("change", () => {
-      try {
-        this.habitat.edge = this.edgeSel.value as "bounded" | "torus";
-        this.host.message("");
-      } catch (e) {
-        this.edgeSel.value = this.habitat.edge;
-        this.host.message((e as Error).message, true);
-      }
-      this.updateHeader();
-      this.touch();
+      const problem = this.setEdge(this.edgeSel.value as "bounded" | "torus");
+      this.host.message(problem ?? "", problem !== undefined);
     });
     sampleSel.addEventListener("change", () => {
       const s = SAMPLES.find((x) => x.name === sampleSel.value);
@@ -201,13 +186,15 @@ export class HabitatWindow implements Tickable {
     this.canvas.addEventListener("pointerleave", () => {
       if (this.hover) {
         this.hover = null;
-        this.touch();
+        this.redraw();
       }
     });
+    this.panel.addEventListener("pointerdown", () => host.focused(this));
 
     this.syncControls();
     host.workspace.add(this.panel, header);
     host.ticker.add(this);
+    host.focused(this);
   }
 
   // ---- state ----
@@ -243,8 +230,14 @@ export class HabitatWindow implements Tickable {
     this.touch();
   }
 
-  /** Marks the window as needing a redraw. */
+  /** Marks the window as needing a redraw, and as changed (worth remembering). */
   touch(): void {
+    this.redraw();
+    this.host.changed();
+  }
+
+  /** A redraw only, for things that are not worth remembering (the pointer moving). */
+  private redraw(): void {
     this.dirty = true;
     this.host.ticker.request();
   }
@@ -254,6 +247,113 @@ export class HabitatWindow implements Tickable {
     this.host.ticker.remove(this);
     this.host.workspace.remove(this.panel);
     this.host.closed(this);
+    this.host.changed();
+  }
+
+  // ---- what the console and the page can ask of a window ----
+
+  get speed(): number {
+    return this.pacer.rate;
+  }
+
+  get processSpec(): ProcessSpec {
+    return this.process;
+  }
+
+  setSpeed(n: number): void {
+    const v = Math.max(1, Math.min(60, Math.round(n)));
+    this.pacer.rate = v;
+    this.speedInput.value = String(v);
+    this.speedLabel.textContent = `${v}/s`;
+    this.host.changed();
+  }
+
+  setZoom(n: number): void {
+    this.zoom = Math.max(2, Math.min(24, Math.round(n)));
+    this.zoomInput.value = String(this.zoom);
+    this.touch();
+  }
+
+  setGrid(on: boolean): void {
+    this.grid = on;
+    this.gridBox.checked = on;
+    this.touch();
+  }
+
+  /** Switches the process. Returns the problem as text when the rule is not valid. */
+  setProcess(spec: ProcessSpec): string | undefined {
+    this.processSel.value = spec.type;
+    if (spec.type === "rule" && spec.rule) this.ruleInput.value = spec.rule;
+    return this.applyProcess();
+  }
+
+  /** Switches the edge. Returns the problem as text (e.g. a torus needs 3 x 3). */
+  setEdge(edge: "bounded" | "torus"): string | undefined {
+    try {
+      this.habitat.edge = edge;
+    } catch (e) {
+      this.edgeSel.value = this.habitat.edge;
+      return (e as Error).message;
+    }
+    this.edgeSel.value = edge;
+    this.updateHeader();
+    this.touch();
+    return undefined;
+  }
+
+  clear(): void {
+    this.habitat.clear();
+    this.touch();
+  }
+
+  addCreature(x: number, y: number, color?: number): boolean {
+    if (!this.habitat.inBounds(x, y)) return false;
+    this.habitat.add(x, y, color ?? DEFAULT_COLOR);
+    this.touch();
+    return true;
+  }
+
+  removeCreature(x: number, y: number): boolean {
+    if (!this.habitat.inBounds(x, y)) return false;
+    const had = this.habitat.get(x, y) !== undefined;
+    this.habitat.remove(x, y);
+    this.touch();
+    return had;
+  }
+
+  placeColony(id: string, x: number, y: number, color?: number): void {
+    this.habitat.placeColony(id, x, y, color);
+    this.touch();
+  }
+
+  /** How the window stands, for remembering it. The creatures are kept when there are not too many. */
+  state(): WindowState {
+    const s: WindowState = {
+      source: this.source,
+      x: this.panel.offsetLeft,
+      y: this.panel.offsetTop,
+      zoom: this.zoom,
+      speed: this.speed,
+      grid: this.grid,
+    };
+    if (this.habitat.stats.count <= MAX_SNAPSHOT_CELLS) s.snapshot = captureBiotope(this.habitat, this.source.name, this.process, this.source.description);
+    return s;
+  }
+
+  /** Puts the window back as it was remembered. */
+  restore(w: WindowState): void {
+    if (w.snapshot) {
+      this.habitat = createHabitat(w.snapshot);
+      this.process = w.snapshot.process;
+    }
+    this.panel.style.left = `${w.x}px`;
+    this.panel.style.top = `${w.y}px`;
+    this.setSpeed(w.speed);
+    this.setZoom(w.zoom);
+    this.setGrid(w.grid);
+    this.syncControls();
+    this.host.workspace.fit();
+    this.touch();
   }
 
   // ---- Tickable ----
@@ -305,7 +405,7 @@ export class HabitatWindow implements Tickable {
     this.subtitle.textContent = `${this.source.name} · ${processName(this.process)} · ${hab.edge} · ${hab.width} × ${hab.height}`;
   }
 
-  private applyProcess(): void {
+  private applyProcess(): string | undefined {
     const type = this.processSel.value as ProcessSpec["type"];
     this.ruleInput.hidden = type !== "rule";
     let spec: ProcessSpec = { type };
@@ -318,7 +418,7 @@ export class HabitatWindow implements Tickable {
       } catch (e) {
         this.ruleInput.classList.add("bad");
         this.host.message((e as Error).message, true);
-        return;
+        return (e as Error).message;
       }
     } else {
       this.ruleInput.classList.remove("bad");
@@ -328,6 +428,7 @@ export class HabitatWindow implements Tickable {
     this.habitat.rule = ruleOf(spec);
     this.updateHeader();
     this.touch();
+    return undefined;
   }
 
   // ---- pointer ----
@@ -363,7 +464,7 @@ export class HabitatWindow implements Tickable {
     const c = this.cellAt(e);
     if (this.tool !== "" && (c?.x !== this.hover?.x || c?.y !== this.hover?.y)) {
       this.hover = c;
-      this.touch();
+      this.redraw();
     }
     if (this.dragMode && c) this.paint(c);
   }
@@ -378,6 +479,7 @@ export class HabitatWindow implements Tickable {
   }
 
   private endDrag(): void {
+    if (this.dragMode) this.host.changed();
     this.dragMode = null;
   }
 }

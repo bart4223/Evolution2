@@ -54,13 +54,14 @@ DOM-free core, fully tested.
 - Milestone: all samples load and run ✔ (101 tests, browser check with editor, save and open)
 
 ## Phase 4 – Console and app
-- [ ] Console docked at the bottom, command table as the single source (console, buttons, menu, help)
-- [ ] Inline suggestion while typing (gray) and tab completion
-- [ ] Save log (`.txt`)
-- [ ] "Modern look" checkbox (saved, also in dark mode)
-- [ ] Restore on start (default off)
-- [ ] Mac app: Dock icon, application menu, shortcuts Cmd+1–9
-- Milestone: test in the installed Mac app
+- [x] Console docked at the bottom, command table as the single source (`src/core/commands.ts`: console, help, menu; a start-up check makes sure every command has an implementation)
+- [x] Inline suggestion while typing (gray, also a hint of the arguments to come) and Tab completion (extends as far as unambiguous, second Tab lists the options), arrow keys recall the history
+- [x] Save log (`Evolution log.txt`, button and `log.save`), clear log
+- [x] "Modern look" checkbox (saved, also in dark mode; classic stays the default)
+- [x] Restore on start (default off): windows with position, zoom, speed, grid and their creatures; stored in the viewer's private db document, localStorage as fallback; nothing is saved before the stored state has been read
+- [x] Mac app: Dock icon (drawn glider), application menu from the command table with Cmd+1–9 (File, Edit, Simulation, Habitat, View), no Cmd+Q
+- [x] Window buttons and controller buttons run the same commands
+- Milestone: test in the installed Mac app (the menu and the Dock icon cannot be tried in the sandbox; the browser check uses a fake `desktop` capability)
 
 ## Phase 5 – Extras (scope decided by Bart4223 after phase 4)
 - [ ] Step back/forward with history

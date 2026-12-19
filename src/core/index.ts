@@ -7,3 +7,5 @@ export * from "./rules.ts";
 export * from "./samples.ts";
 export * from "./pacing.ts";
 export * from "./editor-model.ts";
+export * from "./commands.ts";
+export * from "./settings.ts";

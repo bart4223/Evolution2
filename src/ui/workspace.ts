@@ -4,6 +4,8 @@ export class Workspace {
   readonly root: HTMLElement;
   private z = 10;
   private last: HTMLElement | null = null;
+  /** Called when a panel was added, moved or removed. */
+  onChange: (() => void) | null = null;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -34,6 +36,7 @@ export class Workspace {
       this.fit();
     });
     const end = (): void => {
+      if (dragging) this.onChange?.();
       dragging = false;
       handle.classList.remove("dragging");
     };

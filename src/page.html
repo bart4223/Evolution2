@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Evolution</title>
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": []}</script>
 <meta name="claude:search" content="Evolution is a cellular automaton simulator in the style of Conway's Game of Life. Each movable window holds a grid habitat where creatures are born, age and die by the rules of a process. Start, stop and step the simulation, click to place creatures or ready-made colonies like blinkers and gliders, open sample biotopes, and switch the edge between bounded and torus. Grey windows on a grey workspace, with a dark appearance that follows the system.">
 <style>
   :root { color-scheme: light dark; }  /* the page follows the system appearance */
@@ -62,6 +63,28 @@
   .estatus.bad { background: #f0cfcb; border-color: #b3261e; }
   textarea.etext { width: 100%; height: 260px; font: 11px ui-monospace, Menlo, monospace; resize: vertical; }
   .etextbox { margin-bottom: 8px; }
+  /* ---- console ---- */
+  body { padding-bottom: 232px; }
+  body.con-closed { padding-bottom: 44px; }
+  #console { position: fixed; left: 0; right: 0; bottom: 0; z-index: 100001; background: #1e1e1e; color: #d8d8d8; border-top: 2px solid #5a5a5a; font: 12px ui-monospace, Menlo, Consolas, monospace; }
+  .chead { display: flex; align-items: center; gap: 8px; padding: 4px 10px; background: #3a3a3a; color: #eee; font: 12px system-ui, sans-serif; }
+  .chint { color: #b5b5b5; font-size: 11px; }
+  .cspace { flex: 1; }
+  .chead button { padding: 1px 10px; font-size: 12px; }
+  .clog { height: 138px; overflow: auto; padding: 6px 10px; white-space: pre-wrap; word-break: break-word; }
+  .clog .l.in { color: #fff; }
+  .clog .l.sys { color: #9ab; }
+  .clog .l.err { color: #ff8f84; }
+  .cline { display: flex; align-items: center; gap: 6px; padding: 4px 10px 8px; }
+  .cprompt { color: #7bd88f; }
+  .cfield { position: relative; flex: 1; height: 20px; }
+  .cghost, #conInput { position: absolute; inset: 0; margin: 0; padding: 0; border: 0; font: inherit; line-height: 20px; white-space: pre; }
+  .cghost { color: transparent; pointer-events: none; overflow: hidden; }
+  .cghost .sug { color: #6f7378; }
+  .cghost .sug.accepts { color: #7c8186; }
+  #conInput { background: transparent; color: #fff; outline: none; width: 100%; }
+  #console.closed .clog, #console.closed .cline, #console.closed .chint { display: none; }
+  #console.closed #conSave, #console.closed #conClear { display: none; }
   /* ---- dark appearance (follows the system), classic look ---- */
   @media (prefers-color-scheme: dark) {
     body { background: #1c1c1e; color: #e2e2e6; }
@@ -83,6 +106,34 @@
     .viewport { border-color: #55555a; background: #121211; }
     .counts { color: #c4c4c9; }
   }
+  /* ---- modern look (checkbox in the grey bar): a layer over the classic one, in the variables below ---- */
+  body.modern { --bg: #f2f4f3; --panel: #ffffff; --ink: #1d2421; --muted: #66706b; --line: #d9dfdc; --accent: #2e8b63; --head: #33433c; --field: #ffffff; --btn: #f5f7f6; --list: #f7f9f8; --ok: #dff1e6; --okline: #9fcab1; --bad: #fbe3df; --badline: #d9877d; }
+  body.modern { background: var(--bg); color: var(--ink); }
+  body.modern #controller { background: var(--head); box-shadow: 0 2px 10px rgba(0,0,0,.22); }
+  body.modern .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 22px rgba(20,35,30,.14); overflow: hidden; }
+  body.modern .ph { background: var(--head); padding: 6px 8px 6px 14px; }
+  body.modern button { background: var(--btn); color: var(--ink); border: 1px solid var(--line); border-radius: 7px; padding: 4px 12px; }
+  body.modern button:hover:not(:disabled) { border-color: var(--accent); }
+  body.modern button:active:not(:disabled) { background: var(--accent); color: #fff; }
+  body.modern #controller button, body.modern .ph button, body.modern .chead button { background: rgba(255,255,255,.12); color: #fff; border-color: rgba(255,255,255,.28); }
+  body.modern input[type=text], body.modern input[type=number], body.modern select, body.modern textarea { background: var(--field); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; font: inherit; }
+  body.modern textarea.etext { font: 11px ui-monospace, Menlo, monospace; }
+  body.modern input[type=range], body.modern input[type=checkbox] { accent-color: var(--accent); }
+  body.modern .viewport { border-color: var(--line); border-radius: 6px; }
+  body.modern .counts, body.modern .tools .hint, body.modern .hint, body.modern .fe { color: var(--muted); }
+  body.modern .fe.err { color: #b3261e; }
+  body.modern input.bad { outline: 2px solid #c0392b; background: var(--bad); }
+  body.modern .elist { background: var(--list); border-color: var(--line); border-radius: 8px; }
+  body.modern .erowwrap { border-bottom-color: var(--line); }
+  body.modern .erow .idx { color: var(--muted); }
+  body.modern .estatus { background: var(--ok); border-color: var(--okline); border-radius: 8px; }
+  body.modern .estatus.bad { background: var(--bad); border-color: var(--badline); }
+  body.modern #console { border-top: 2px solid var(--accent); }
+  body.modern .chead { background: var(--head); }
+  @media (prefers-color-scheme: dark) {
+    body.modern { --bg: #121614; --panel: #1b211e; --ink: #e5eae7; --muted: #98a39d; --line: #333d38; --accent: #4fbf8f; --head: #26322c; --field: #242c28; --btn: #28312d; --list: #161b19; --ok: #1f3a2b; --okline: #3f7a5a; --bad: #4a2724; --badline: #b3463d; }
+    body.modern .fe.err { color: #ff9b8f; }
+  }
 </style>
 </head>
 <body>
@@ -99,10 +150,30 @@
     <button id="runAll">Run all</button>
     <button id="stopAll">Stop all</button>
     <button id="stepAll">Step all</button>
+    <label><input type="checkbox" id="modernBox"> Modern look</label>
+    <label title="Open the same windows again at the next start"><input type="checkbox" id="restoreBox"> Restore on start</label>
   </div>
   <div id="message"></div>
 </div>
 <div id="workspace"></div>
+<div id="console">
+  <div class="chead">
+    <strong>Console</strong>
+    <span class="chint">help lists the commands · Tab completes · ↑ ↓ recall</span>
+    <span class="cspace"></span>
+    <button id="conSave" title="Save the log as a text file">Save log</button>
+    <button id="conClear">Clear</button>
+    <button id="conToggle">Hide</button>
+  </div>
+  <div id="conLog" class="clog" role="log"></div>
+  <div class="cline">
+    <span class="cprompt">&gt;</span>
+    <div class="cfield">
+      <div id="conGhost" class="cghost" aria-hidden="true"></div>
+      <input id="conInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Console command">
+    </div>
+  </div>
+</div>
 <script>/*APP*/</script>
 </body>
 </html>

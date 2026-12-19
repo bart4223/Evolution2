@@ -72,7 +72,9 @@ Optional fields: `description`, `edge` (default `bounded`), `process` (default G
 - Choose a colony under **Place** to see a preview under the pointer and click to place it (the clicked cell is its top-left corner)
 - **Color**: Auto gives colonies a random green like the original and hand-placed creatures black (shown in the ink color of the appearance)
 - **Editor**: a form for every part of the biotope file (name, description, size, process, edge, random scatter, lists of colonies and cells with Up/Down/Copy/Remove). Fields are checked while you type: errors mark the field and block Load/Save, notes (e.g. a colony partly outside the habitat) only inform. *Show text* reveals the JSON, which stays in sync both ways. Load goes into a new window or an existing one.
-- Console (phase 4), e.g. `habitat.new 60 40`, `colony.place SpaceInvader 10 5`, `biotope.load Sample01`, `start`, `step`, `help`
+- **Console** at the bottom (Hide/Show, Save log, Clear). Type `help` for all commands, e.g. `habitat.new 60 40`, `colony.place SpaceInvader 10 5 red`, `biotope.load 9 new`, `process B36/S23`, `edge torus`, `speed 30`, `start`, `step 5`, `look modern`. Commands work on the *current* habitat (the one you clicked last, or `habitat.select <id>`). A grey suggestion follows the typing, **Tab** completes (twice lists the options), **→** accepts the suggestion, **↑ ↓** recall earlier lines, **Esc** clears the line.
+- **Modern look**: a checkbox in the grey bar, remembered. **Restore on start**: also a checkbox (default off), reopens the windows with their creatures.
+- **Mac app**: install the artifact as an app from the Claude desktop app. It gets a Dock icon and a menu (File, Edit, Simulation, Habitat, View); Cmd+1 New Habitat, Cmd+2 Open File, Cmd+3 Save Biotope, Cmd+4 Editor, Cmd+5/6/7 Run/Stop/Step All, Cmd+8 Modern Look, Cmd+9 Save Log. Restart the app with Cmd+Q after an update.
 
 ## Commands
 

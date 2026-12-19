@@ -49,3 +49,24 @@ export function ageColor(color: number, age: number): number {
       return color;
   }
 }
+
+/** Colors that can be chosen by name (window tool, console). "auto" means: the default of the thing placed. */
+export const NAMED_COLORS: Readonly<Record<string, number>> = {
+  black: 0x000000,
+  green: 0x2e9e4f,
+  red: 0xc0392b,
+  blue: 0x2a6fdb,
+  orange: 0xe67e22,
+  purple: 0x8e44ad,
+};
+
+/** "auto" gives undefined, a name or #rrggbb gives the color, anything else undefined too (check with isColorWord). */
+export function colorByWord(word: string): number | undefined {
+  const w = word.trim().toLowerCase();
+  return NAMED_COLORS[w] ?? parseColor(w);
+}
+
+export function isColorWord(word: string): boolean {
+  const w = word.trim().toLowerCase();
+  return w === "auto" || colorByWord(w) !== undefined;
+}

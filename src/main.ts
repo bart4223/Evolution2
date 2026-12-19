@@ -1,3 +1,3 @@
 import { startApp } from "./ui/app.ts";
 
-startApp();
+void startApp();
