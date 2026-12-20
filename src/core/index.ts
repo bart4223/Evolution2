@@ -9,3 +9,4 @@ export * from "./pacing.ts";
 export * from "./editor-model.ts";
 export * from "./commands.ts";
 export * from "./settings.ts";
+export * from "./history.ts";

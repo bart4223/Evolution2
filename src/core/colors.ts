@@ -70,3 +70,35 @@ export function isColorWord(word: string): boolean {
   const w = word.trim().toLowerCase();
   return w === "auto" || colorByWord(w) !== undefined;
 }
+
+/**
+ * A neighbor color of the same family: the hue moves by `degrees`, and a color that is too dark or
+ * too gray to see the difference is lifted a little (black stays recognizable as a family of its own).
+ */
+export function shiftHue(color: number, degrees: number): number {
+  const r = ((color >> 16) & 255) / 255;
+  const g = ((color >> 8) & 255) / 255;
+  const b = (color & 255) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  let l = (max + min) / 2;
+  const d = max - min;
+  let hue = 0;
+  let sat = 0;
+  if (d > 0) {
+    sat = d / (1 - Math.abs(2 * l - 1));
+    if (max === r) hue = ((g - b) / d) % 6;
+    else if (max === g) hue = (b - r) / d + 2;
+    else hue = (r - g) / d + 4;
+    hue *= 60;
+  }
+  hue = (((hue + degrees) % 360) + 360) % 360;
+  sat = Math.max(sat, 0.7);
+  l = Math.min(0.6, Math.max(0.35, l));
+  const c = (1 - Math.abs(2 * l - 1)) * sat;
+  const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+  const m = l - c / 2;
+  const [r1, g1, b1] = hue < 60 ? [c, x, 0] : hue < 120 ? [x, c, 0] : hue < 180 ? [0, c, x] : hue < 240 ? [0, x, c] : hue < 300 ? [x, 0, c] : [c, 0, x];
+  const to = (v: number): number => Math.round((v + m) * 255);
+  return (to(r1) << 16) | (to(g1) << 8) | to(b1);
+}

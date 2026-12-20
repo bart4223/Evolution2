@@ -164,11 +164,11 @@ def run(scheme):
         assert "ModuloTwo" in pg.inner_text(f'{panel(3)} .ps')
         pg.select_option(f'{panel(3)} [data-role=process]', "rule")
         pg.locator(f'{panel(3)} [data-role=rule]').fill("B36/S23")
-        assert "Rule B36/S23" in pg.inner_text(f'{panel(3)} .ps')
+        assert "HighLife" in pg.inner_text(f'{panel(3)} .ps')
         pg.locator(f'{panel(3)} [data-role=rule]').fill("B9/S1")
         assert "bad" in pg.get_attribute(f'{panel(3)} [data-role=rule]', "class")
         assert "digits 0 to 8" in pg.inner_text("#message")
-        assert "Rule B36/S23" in pg.inner_text(f'{panel(3)} .ps')     # the last good rule stays
+        assert "HighLife" in pg.inner_text(f'{panel(3)} .ps')     # the last good rule stays
         pg.select_option(f'{panel(3)} [data-role=edge]', "torus")
         assert "torus" in pg.inner_text(f'{panel(3)} .ps')
         pg.fill("#newW", "20")
@@ -496,14 +496,14 @@ def run4(scheme):
         cmd("edge torus")
         assert "torus" in pg.inner_text(hab(2) + " .ps")
         cmd("process B36/S23")
-        assert "Rule B36/S23" in pg.inner_text(hab(2) + " .ps")
+        assert "HighLife" in pg.inner_text(hab(2) + " .ps")
         cmd("process B9")
         assert "digits 0 to 8" in pg.locator("#conLog .l.err").last.inner_text()
         cmd("process life")
         cmd("start")
         pg.clock.run_for(1000)
         assert stat(2, "Generation") >= 10
-        cmd("step")
+        cmd("step")                                                # refused while running
         assert "running" in pg.locator("#conLog .l.err").last.inner_text()
         cmd("stop")
         g = stat(2, "Generation")
@@ -603,8 +603,196 @@ def run4(scheme):
         b.close()
 
 
+def run5(scheme):
+    with sync_playwright() as p:
+        b = p.chromium.launch()
+        ctx = b.new_context(color_scheme=scheme, viewport={"width": 1400, "height": 1400})
+        pg = ctx.new_page()
+        pg.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        pg.on("pageerror", lambda e: errors.append(str(e)))
+        pg.clock.install()
+        pg.goto(URL)
+        pg.wait_for_selector(".panel[data-habitat]")
+        pg.clock.run_for(100)
+
+        def tick(ms=50):
+            pg.clock.run_for(ms)
+
+        def cmd(line):
+            pg.fill("#conInput", line)
+            pg.press("#conInput", "Enter")
+            tick()
+
+        def log():
+            tick()
+            return pg.inner_text("#conLog")
+
+        def hab(n):
+            return f'.panel[data-habitat="{n}"]'
+
+        def stat(n, key):
+            tick()
+            m = re.search(key + r" (\d+)", pg.inner_text(hab(n) + " [data-role=counts]"))
+            return int(m.group(1))
+
+        def counts(n):
+            tick()
+            return pg.inner_text(hab(n) + " [data-role=counts]")
+
+        # --- step back and forward
+        assert pg.is_disabled(hab(1) + " [data-role=back]")
+        c0 = counts(1)
+        for _ in range(3):
+            pg.click(hab(1) + " [data-role=step]")
+        assert stat(1, "Generation") == 3
+        c3 = counts(1)
+        assert not pg.is_disabled(hab(1) + " [data-role=back]")
+        pg.click(hab(1) + " [data-role=back]")
+        assert stat(1, "Generation") == 2
+        pg.click(hab(1) + " [data-role=back]")
+        pg.click(hab(1) + " [data-role=back]")
+        assert counts(1) == c0 and pg.is_disabled(hab(1) + " [data-role=back]")
+        for _ in range(3):
+            pg.click(hab(1) + " [data-role=step]")           # forward along the history
+        assert counts(1) == c3
+
+        # an edit can be taken back, too
+        n = stat(1, "Creatures")
+        cmd("creature.add 70 70 red")
+        assert stat(1, "Creatures") == n + 1
+        cmd("back")
+        assert stat(1, "Creatures") == n and stat(1, "Generation") == 3
+        cmd("step 2")
+        cmd("back 2")
+        assert counts(1) == c3
+        cmd("back 99")                                           # as far as it goes
+        assert stat(1, "Generation") == 0
+        cmd("back")
+        assert "Nothing to go back to" in log()
+
+        # running adds to the history as well
+        pg.click(hab(1) + " [data-role=start]")
+        pg.clock.run_for(1000)
+        pg.click(hab(1) + " [data-role=start]")
+        g = stat(1, "Generation")
+        assert g >= 9
+        assert pg.is_disabled(hab(1) + " [data-role=back]") is False
+        pg.click(hab(1) + " [data-role=back]")
+        assert stat(1, "Generation") == g - 1
+        cmd("reset")
+        assert pg.is_disabled(hab(1) + " [data-role=back]")      # a new start has no history
+
+        # --- rule sets
+        options = pg.locator(hab(1) + " [data-role=process] option").all_inner_texts()
+        for name in ("Game of Life", "ModuloTwo", "HighLife", "Seeds", "Day and Night", "Rule…"):
+            assert name in options, name
+        pg.select_option(hab(1) + " [data-role=process]", "highlife")
+        assert "HighLife" in pg.inner_text(hab(1) + " .ps")
+        assert pg.is_hidden(hab(1) + " [data-role=rule]")
+        cmd("process daynight")
+        assert pg.input_value(hab(1) + " [data-role=process]") == "daynight"
+        assert "Day and Night" in pg.inner_text(hab(1) + " .ps")
+        cmd("process B35/S2")
+        assert pg.input_value(hab(1) + " [data-role=process]") == "rule"
+        assert pg.input_value(hab(1) + " [data-role=rule]") == "B35/S2"
+        cmd("process B36/S23")                                    # is HighLife again
+        assert pg.input_value(hab(1) + " [data-role=process]") == "highlife"
+        cmd("process.list")
+        assert "highlife" in log() and "daynight" in log()
+        cmd("process nonsense")
+        assert "process: process must be" in log()
+        cmd("process life")
+
+        # --- compare
+        cmd("compare highlife")
+        assert pg.locator(".panel[data-habitat]").count() == 2
+        assert "compared with Habitat 2" in pg.inner_text(hab(1) + " .ps")
+        assert "compared with Habitat 1" in pg.inner_text(hab(2) + " .ps")
+        assert "HighLife" in pg.inner_text(hab(2) + " .ps")
+        assert "Differs from Habitat 2 in 0 cells" in counts(1)
+        assert pg.is_disabled(hab(2) + " [data-role=speed]")
+        cmd("habitat.select 1")
+        cmd("step 12")
+        assert stat(1, "Generation") == 12 and stat(2, "Generation") == 12
+        diff = stat(1, "Differs from Habitat 2 in")
+        assert diff == stat(2, "Differs from Habitat 1 in")
+        cmd("back 12")
+        assert stat(1, "Generation") == 0 and stat(2, "Generation") == 0
+        assert "in 0 cells" in counts(1)
+        pg.click(hab(2) + " [data-role=step]")                    # clicking the other window steps both
+        assert stat(1, "Generation") == 1 and stat(2, "Generation") == 1
+        d0 = stat(1, "Differs from Habitat 2 in")                  # HighLife already differs after one step
+        n1 = stat(1, "Creatures")
+        cmd("creature.add 5 70 blue")                              # edits go to both
+        assert stat(1, "Creatures") == n1 + 1
+        assert stat(1, "Differs from Habitat 2 in") == d0
+        cmd("back")                                                # the edit is taken back in both
+        assert stat(1, "Creatures") == n1 and stat(1, "Differs from Habitat 2 in") == d0
+        pg.click(hab(1) + " [data-role=start]")
+        assert pg.inner_text(hab(2) + " [data-role=start]") == "Stop"
+        pg.clock.run_for(2000)
+        pair = pg.evaluate("[1, 2].map(n => document.querySelector(`.panel[data-habitat=\"${n}\"] [data-role=counts]`).textContent.match(/Generation (\\d+)/)[1])")
+        assert pair[0] == pair[1] and int(pair[0]) >= 15, pair
+        pg.click(hab(2) + " [data-role=start]")                    # stopping either stops both
+        assert pg.inner_text(hab(1) + " [data-role=start]") == "Start"
+        g = stat(1, "Generation")
+        pg.clock.run_for(500)
+        assert stat(1, "Generation") == g and stat(2, "Generation") == g
+        assert stat(1, "Differs from Habitat 2 in") > 0
+        pg.screenshot(path=f"/tmp/evo_phase5_compare_{scheme}.png")
+        cmd("compare seeds")
+        assert "Already compared" in log()
+        cmd("step.all")
+        assert stat(1, "Generation") == g + 1                      # the pair counts once
+        cmd("habitat.close 2")
+        assert "compared" not in pg.inner_text(hab(1) + " .ps")
+        assert "Differs" not in counts(1)
+        assert not pg.is_disabled(hab(1) + " [data-role=speed]")
+
+        # --- evolution
+        cmd("biotope.load 17 new")
+        assert pg.locator(".panel[data-habitat]").count() == 2
+        w = 3 if pg.locator(hab(3)).count() else 2
+        assert pg.is_checked(hab(w) + " [data-role=evolve]")
+        assert "Species 2" in counts(w)
+        cmd("species")
+        out = log()
+        assert "2 species" in out and "#c0392b" in out and "B36/S23 (HighLife)" in out and "B3/S23" in out
+        cmd("step 200")
+        assert stat(w, "Creatures") > 0
+        cmd("back 200")
+        assert stat(w, "Generation") == 0 and "Species 2" in counts(w)
+        cmd("species.set red seeds")
+        assert "#c0392b now lives by B2/S." in log()
+        cmd("species.set auto seeds")
+        assert "not auto" in log()
+        cmd("evolve off")
+        assert not pg.is_checked(hab(w) + " [data-role=evolve]") and "Species" not in counts(w)
+        cmd("evolve on 5")
+        assert pg.is_checked(hab(w) + " [data-role=evolve]") and pg.input_value(hab(w) + " [data-role=mutation]") == "5"
+        cmd("evolve")
+        assert not pg.is_checked(hab(w) + " [data-role=evolve]")
+        cmd("biotope.load 18 new")
+        w2 = w + 1
+        assert pg.is_checked(hab(w2) + " [data-role=evolve]") and pg.input_value(hab(w2) + " [data-role=mutation]") == "0.2"
+        cmd("step 250")
+        m = re.search(r"Species (\d+)", counts(w2))
+        assert m and int(m.group(1)) > 3, counts(w2)
+        pg.click(hab(w2) + " [data-role=evolve]")                 # checkbox off
+        assert "Species" not in counts(w2)
+        pg.click(hab(w2) + " [data-role=evolve]")
+        pg.fill(hab(w2) + " [data-role=mutation]", "1.5")
+        cmd("evolve on 99")
+        assert pg.input_value(hab(w2) + " [data-role=mutation]") == "99"
+        cmd("evolve on 0.5")
+        pg.screenshot(path=f"/tmp/evo_phase5_evolution_{scheme}.png")
+
+        b.close()
+
+
 for scheme in ("light", "dark"):
     run(scheme)
     run4(scheme)
+    run5(scheme)
 print("console errors:", errors or "none")
 sys.exit(1 if errors else 0)

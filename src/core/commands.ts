@@ -4,10 +4,10 @@
 import { COLONIES, findColony } from "./colonies.ts";
 import { isColorWord, NAMED_COLORS } from "./colors.ts";
 import { MAX_SIZE } from "./habitat.ts";
-import { parseRule } from "./rules.ts";
+import { parseRule, RULE_SETS } from "./rules.ts";
 import { SAMPLES } from "./samples.ts";
 
-export type ParamKind = "int" | "enum" | "sample" | "colony" | "rule" | "color" | "command";
+export type ParamKind = "int" | "number" | "enum" | "sample" | "colony" | "rule" | "color" | "command";
 
 export interface ParamSpec {
   name: string;
@@ -48,13 +48,19 @@ export const COMMANDS: readonly CommandSpec[] = [
 
   { name: "start", params: [], description: "Start the current habitat", menu: { section: "Habitat", label: "Start" } },
   { name: "stop", params: [], description: "Stop the current habitat", menu: { section: "Habitat", label: "Stop" } },
-  { name: "step", params: [optional(p("count", "int", { min: 1, max: 10000 }))], description: "Advance the current habitat by count generations (default 1)", menu: { section: "Habitat", label: "Step" } },
+  { name: "step", params: [optional(p("count", "int", { min: 1, max: 10000 }))], description: "Advance the current habitat by count generations (default 1); goes forward again after back", menu: { section: "Habitat", label: "Step" } },
+  { name: "back", params: [optional(p("count", "int", { min: 1, max: 10000 }))], description: "Take the current habitat count generations back (default 1), as far as the history reaches", menu: { section: "Habitat", label: "Step Back" } },
   { name: "clear", params: [], description: "Remove all creatures from the current habitat", menu: { section: "Habitat", label: "Clear" } },
   { name: "reset", params: [], description: "Back to the biotope the current habitat was opened with", menu: { section: "Habitat", label: "Reset" } },
   { name: "speed", params: [p("generations", "int", { min: 1, max: 60 })], description: "Generations per second, 1 to 60" },
   { name: "zoom", params: [p("pixels", "int", { min: 2, max: 24 })], description: "Cell size in pixels, 2 to 24" },
   { name: "grid", params: [optional(p("state", "enum", { values: ["on", "off"] }))], description: "Show the grid lines (without argument: toggle)" },
-  { name: "process", params: [p("process", "rule")], description: "life, modulo2 or a rule like B36/S23" },
+  { name: "process", params: [p("process", "rule")], description: "life, modulo2, a rule set like highlife (see process.list) or a rule like B36/S23" },
+  { name: "process.list", params: [], description: "List the rule sets that can be used by name" },
+  { name: "compare", params: [p("process", "rule")], description: "Open a second habitat with the same creatures and another process; both take the same steps" },
+  { name: "evolve", params: [optional(p("state", "enum", { values: ["on", "off"] })), optional(p("percent", "number", { min: 0, max: 100 }))], description: "Evolution: species compete, and percent of births mutate (default 0.2); without argument: toggle" },
+  { name: "species", params: [], description: "List the species (colors) alive in the current habitat with their rules" },
+  { name: "species.set", params: [p("color", "color"), p("rule", "rule")], description: "Give the creatures of a color their own rule (used with evolve)" },
   { name: "edge", params: [p("edge", "enum", { values: ["bounded", "torus"] })], description: "bounded: dead beyond the border; torus: wraps around" },
 
   { name: "run.all", params: [], description: "Start every habitat", menu: { section: "Simulation", label: "Run All", accel: "CmdOrCtrl+5" } },
@@ -123,6 +129,14 @@ function checkParam(spec: CommandSpec, param: ParamSpec, word: string): { value:
       if (n < min || n > max) return bad(param.max === undefined ? `must be ${min} or more` : `must be from ${min} to ${max}`);
       return { value: String(n) };
     }
+    case "number": {
+      if (!/^\d+(\.\d+)?$/.test(word)) return bad("must be a number");
+      const n = Number(word);
+      const min = param.min ?? 0;
+      const max = param.max ?? Number.MAX_SAFE_INTEGER;
+      if (n < min || n > max) return bad(`must be from ${min} to ${max}`);
+      return { value: String(n) };
+    }
     case "enum": {
       const v = (param.values ?? []).find((x) => x === word.toLowerCase());
       return v ? { value: v } : bad(`must be ${(param.values ?? []).join(" or ")}`);
@@ -142,7 +156,7 @@ function checkParam(spec: CommandSpec, param: ParamSpec, word: string): { value:
         parseRule(word);
         return { value: word };
       } catch (e) {
-        return bad(`must be life, modulo2 or a rule: ${(e as Error).message}`);
+        return bad(`must be life, modulo2, a rule set name or a rule: ${(e as Error).message}`);
       }
     }
     case "color":
@@ -184,7 +198,7 @@ export function helpLines(topic?: string): string[] {
     if (!c) return [`Unknown command "${topic}".`];
     const lines = [signature(c), `  ${c.description}`];
     for (const x of c.params) {
-      const what = x.kind === "enum" ? (x.values ?? []).join(" | ") : x.kind === "int" ? `whole number${x.min !== undefined && x.max !== undefined ? ` ${x.min}–${x.max}` : x.min !== undefined ? ` ≥ ${x.min}` : ""}` : x.kind;
+      const what = x.kind === "number" ? `number${x.min !== undefined && x.max !== undefined ? ` ${x.min}–${x.max}` : ""}` : x.kind === "enum" ? (x.values ?? []).join(" | ") : x.kind === "int" ? `whole number${x.min !== undefined && x.max !== undefined ? ` ${x.min}–${x.max}` : x.min !== undefined ? ` ≥ ${x.min}` : ""}` : x.kind;
       lines.push(`  ${x.name}: ${what}${x.optional ? " (optional)" : ""}`);
     }
     if (c.menu?.accel) lines.push(`  Menu: ${c.menu.section} ▸ ${c.menu.label} (${c.menu.accel.replace("CmdOrCtrl", "Cmd")})`);
@@ -217,11 +231,13 @@ export function candidatesFor(param: ParamSpec, ctx: CompletionContext): string[
     case "colony":
       return COLONIES.map((c) => c.id);
     case "rule":
-      return ["life", "modulo2"];
+      return ["life", "modulo2", ...RULE_SETS.map((r) => r.id)];
     case "color":
       return ["auto", ...Object.keys(NAMED_COLORS)];
     case "command":
       return [...COMMAND_NAMES];
+    case "number":
+      return [];
     case "int":
       return param.name === "id" ? ctx.windows.map(String) : [];
   }

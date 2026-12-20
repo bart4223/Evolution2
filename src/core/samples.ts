@@ -1,6 +1,7 @@
-import type { Biotope, BiotopeColony } from "./biotope.ts";
+import type { Biotope, BiotopeCell, BiotopeColony } from "./biotope.ts";
 import { BIOTOPE_FORMAT, BIOTOPE_VERSION } from "./biotope.ts";
 import { DEFAULT_SIZE } from "./habitat.ts";
+import { createRng } from "./rng.ts";
 
 // Biotopes 01–08 are the ones of the original (SampleBiotope01..08), 80 x 80 cells, Game of Life.
 // Biotopes 09 and up are new.
@@ -22,6 +23,14 @@ function sample(name: string, description: string, colonies: BiotopeColony[], ex
 }
 
 const c = (type: string, x: number, y: number, color?: string): BiotopeColony => (color ? { type, x, y, color } : { type, x, y });
+
+/** A rectangle of creatures with the given density, scattered with a fixed seed so that the sample is always the same. */
+function patch(x0: number, y0: number, w: number, h: number, density: number, color: string, seed: number): BiotopeCell[] {
+  const rng = createRng(seed);
+  const cells: BiotopeCell[] = [];
+  for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) if (rng.next() < density) cells.push({ x, y, color });
+  return cells;
+}
 
 /** The eight biotopes of the original. */
 export const ORIGINAL_SAMPLES: ReadonlyArray<Biotope> = [
@@ -93,6 +102,25 @@ export const NEW_SAMPLES: ReadonlyArray<Biotope> = [
     ],
   }),
   sample("Sample16", "Diehard: vanishes after exactly 130 generations", [c("Diehard", 45, 48, "#8e44ad")], { width: 100, height: 100 }),
+  sample("Sample17", "Two kingdoms: red lives by Life, blue by HighLife; the species with most neighbors claims a newborn cell", [], {
+    width: 80,
+    height: 48,
+    edge: "torus",
+    cells: [...patch(6, 8, 28, 32, 0.4, "#c0392b", 17), ...patch(46, 8, 28, 32, 0.4, "#2a6fdb", 71)],
+    evolution: {
+      mutation: 0,
+      species: [
+        { color: "#c0392b", rule: "B3/S23" },
+        { color: "#2a6fdb", rule: "B36/S23" },
+      ],
+    },
+  }),
+  sample("Sample18", "Evolution: the Acorn grows on a torus, 0.2% of all births mutate color and rule", [c("Acorn", 46, 48, "#2e9e4f")], {
+    width: 100,
+    height: 100,
+    edge: "torus",
+    evolution: { mutation: 0.002, species: [] },
+  }),
 ];
 
 /** All samples: the originals first, then the new ones. */

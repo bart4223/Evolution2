@@ -1,7 +1,7 @@
 // The form data of the biotope editor, kept as text so half-typed values are possible.
 // DOM-free: the editor window only shows this model and changes it.
 
-import type { Biotope, Issue, ValidationResult } from "./biotope.ts";
+import type { Biotope, BiotopeEvolution, Issue, ValidationResult } from "./biotope.ts";
 import { BIOTOPE_FORMAT, BIOTOPE_VERSION, stringifyBiotope, validateBiotope } from "./biotope.ts";
 
 export interface DraftColony {
@@ -32,6 +32,8 @@ export interface Draft {
   min: string;
   max: string;
   seed: string;
+  /** Not edited in the form (the text view has it); kept so that nothing is lost. */
+  evolution?: BiotopeEvolution;
 }
 
 export function emptyDraft(): Draft {
@@ -67,6 +69,7 @@ export function draftFromBiotope(b: Biotope): Draft {
     min: b.random ? String(b.random.min) : "10",
     max: b.random ? String(b.random.max) : "20",
     seed: b.random?.seed === undefined ? "" : String(b.random.seed),
+    ...(b.evolution ? { evolution: b.evolution } : {}),
   };
 }
 
@@ -89,6 +92,7 @@ export function draftToObject(d: Draft): Record<string, unknown> {
     if (d.seed.trim() !== "") r.seed = num(d.seed);
     out.random = r;
   }
+  if (d.evolution) out.evolution = d.evolution;
   out.colonies = d.colonies.map((c) => {
     const o: Record<string, unknown> = { type: c.type, x: num(c.x), y: num(c.y) };
     if (c.color.trim() !== "") o.color = c.color.trim();

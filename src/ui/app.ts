@@ -87,6 +87,7 @@ export async function startApp(): Promise<void> {
       if (current === w) current = windows[windows.length - 1];
     },
     edit: (b) => editor.open(b),
+    open: (b) => open(b, false),
     save: (b) => void save(b),
     changed,
     focused: (w) => {

@@ -2,7 +2,7 @@
 // here every entry gets its implementation, and a check makes sure none is missing.
 
 import type { Biotope, CompletionContext, ProcessSpec } from "../core/index.ts";
-import { colorByWord, COLONIES, COMMANDS, helpLines, parseCommand, processName, SAMPLES } from "../core/index.ts";
+import { canonicalRule, colorByWord, COLONIES, COMMANDS, findRuleSet, formatColor, formatRule, helpLines, parseCommand, parseRule, processName, RULE_SETS, SAMPLES } from "../core/index.ts";
 import type { HabitatWindow } from "./habitat-window.ts";
 import { blankBiotope } from "./habitat-window.ts";
 
@@ -47,6 +47,7 @@ export function createShell(env: ShellEnv, fail: (text: string) => void): Shell 
   const onOff = (arg: string | undefined, now: boolean): boolean => (arg === undefined ? !now : arg === "on");
   const num = (s: string | undefined, fallback: number): number => (s === undefined ? fallback : Number(s));
   const colorOf = (word: string | undefined): number | undefined => (word === undefined || word === "auto" ? undefined : colorByWord(word));
+  const specOf = (word: string): ProcessSpec => (word === "life" || word === "modulo2" ? { type: word } : { type: "rule", rule: canonicalRule(word) });
   const label = (w: HabitatWindow): string => `Habitat ${w.id} (${w.source.name})`;
 
   const handlers: Record<string, Handler> = {
@@ -79,8 +80,16 @@ export function createShell(env: ShellEnv, fail: (text: string) => void): Shell 
     step: ([n]) => {
       const w = cur();
       if (w.running) throw new Error("The habitat is running. Use stop first.");
-      for (let i = 0; i < num(n, 1); i++) w.stepOnce();
+      for (let i = 0; i < num(n, 1); i++) w.stepForward();
       env.print(`Generation ${w.habitat.stats.generation}, ${w.habitat.stats.count} creatures.`);
+    },
+    back: ([n]) => {
+      const w = cur();
+      if (w.running) throw new Error("The habitat is running. Use stop first.");
+      let done = 0;
+      for (let i = 0; i < num(n, 1) && w.stepBack(); i++) done++;
+      if (done === 0) throw new Error("Nothing to go back to: the history is empty.");
+      env.print(`Generation ${w.habitat.stats.generation}, ${w.habitat.stats.count} creatures (${done} back).`);
     },
     clear: () => cur().clear(),
     reset: () => cur().load(cur().source),
@@ -91,9 +100,38 @@ export function createShell(env: ShellEnv, fail: (text: string) => void): Shell 
       w.setGrid(onOff(state, w.grid));
     },
     process: ([p]) => {
-      const spec: ProcessSpec = p === "life" || p === "modulo2" ? { type: p } : { type: "rule", rule: p as string };
-      const problem = cur().setProcess(spec);
+      const problem = cur().setProcess(specOf(p as string));
       if (problem) throw new Error(problem);
+    },
+    "process.list": () =>
+      env.print(["  life           B3/S23         Conway's Game of Life", "  modulo2        B1357/S1357    The original's ModuloTwo", ...RULE_SETS.map((r) => `  ${r.id.padEnd(14)} ${r.rule.padEnd(14)} ${r.description}`)].join("\n")),
+    compare: ([p]) => {
+      const w = cur();
+      const r = w.compareWith(specOf(p as string));
+      if (typeof r === "string") throw new Error(r);
+      env.print(`${label(r)} compares ${processName(r.processSpec)} with ${processName(w.processSpec)}.`);
+    },
+    evolve: ([state, percent]) => {
+      const w = cur();
+      const on = onOff(state, w.evolving);
+      w.setEvolution(on, num(percent, 0.2));
+      env.print(on ? `Evolution on: ${num(percent, 0.2)}% of the births mutate.` : "Evolution off.");
+    },
+    species: () => {
+      const w = cur();
+      const list = w.habitat.speciesCounts();
+      if (list.length === 0) return env.print("No creatures.");
+      const shown = list.slice(0, 20).map((x) => {
+        const rule = formatRule(x.rule);
+        return `  ${formatColor(x.color)}  ${String(x.count).padStart(6)} creatures  ${rule}${findRuleSet(rule) ? ` (${findRuleSet(rule)?.label})` : ""}`;
+      });
+      env.print([`${list.length} species${w.evolving ? "" : " (evolution is off: all use the habitat's rule)"}:`, ...shown, ...(list.length > 20 ? [`  … and ${list.length - 20} more`] : [])].join("\n"));
+    },
+    "species.set": ([color, rule]) => {
+      const c = colorOf(color);
+      if (c === undefined) throw new Error("species.set needs a color, not auto.");
+      cur().setSpecies(c, parseRule(rule as string));
+      env.print(`${formatColor(c)} now lives by ${formatRule(parseRule(rule as string))}.`);
     },
     edge: ([e]) => {
       const problem = cur().setEdge(e as "bounded" | "torus");
@@ -102,7 +140,7 @@ export function createShell(env: ShellEnv, fail: (text: string) => void): Shell 
 
     "run.all": () => env.windows().forEach((w) => w.setRunning(true)),
     "stop.all": () => env.windows().forEach((w) => w.setRunning(false)),
-    "step.all": () => env.windows().forEach((w) => !w.running && w.stepOnce()),
+    "step.all": () => env.windows().forEach((w) => !w.running && !w.follower && w.stepForward()),
 
     "colony.list": () => env.print(COLONIES.map((c) => `  ${c.id.padEnd(15)} ${String(c.points.length).padStart(3)} cells  ${c.label}`).join("\n")),
     "colony.place": ([id, x, y, color]) => cur().placeColony(id as string, Number(x), Number(y), colorOf(color)),

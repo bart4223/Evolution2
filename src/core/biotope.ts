@@ -1,11 +1,11 @@
 import { findColony } from "./colonies.ts";
 import { DEFAULT_COLOR, formatColor, parseColor } from "./colors.ts";
 import type { Edge } from "./habitat.ts";
-import { Habitat, MAX_SIZE } from "./habitat.ts";
+import { Habitat, MAX_SIZE, MAX_SPECIES } from "./habitat.ts";
 import type { Rng } from "./rng.ts";
 import { createRng, randomSeed } from "./rng.ts";
 import type { ProcessSpec } from "./rules.ts";
-import { ruleOf } from "./rules.ts";
+import { canonicalRule, formatRule, parseRule, ruleOf } from "./rules.ts";
 
 export const BIOTOPE_FORMAT = "evolution-biotope";
 export const BIOTOPE_VERSION = 1;
@@ -33,6 +33,18 @@ export interface BiotopeRandom {
   seed?: number;
 }
 
+/** A color and the rule its creatures live by (only used with evolution). */
+export interface BiotopeSpecies {
+  color: string;
+  rule: string;
+}
+
+/** Evolution on: species compete, and every birth mutates with the chance `mutation` (0 to 1). */
+export interface BiotopeEvolution {
+  mutation: number;
+  species: BiotopeSpecies[];
+}
+
 export interface Biotope {
   format: typeof BIOTOPE_FORMAT;
   version: typeof BIOTOPE_VERSION;
@@ -45,6 +57,7 @@ export interface Biotope {
   colonies: BiotopeColony[];
   cells: BiotopeCell[];
   random?: BiotopeRandom;
+  evolution?: BiotopeEvolution;
 }
 
 export interface Issue {
@@ -89,7 +102,7 @@ export function validateBiotope(input: unknown): ValidationResult {
     err("", "A biotope must be a JSON object");
     return { errors, notes };
   }
-  unknownKeys(input, ["format", "version", "name", "description", "width", "height", "process", "edge", "colonies", "cells", "random"], "", notes);
+  unknownKeys(input, ["format", "version", "name", "description", "width", "height", "process", "edge", "colonies", "cells", "random", "evolution"], "", notes);
 
   if (input.format !== BIOTOPE_FORMAT) err("format", `Must be "${BIOTOPE_FORMAT}"`);
   if (input.version !== BIOTOPE_VERSION) err("version", `Must be ${BIOTOPE_VERSION}`);
@@ -126,7 +139,7 @@ export function validateBiotope(input: unknown): ValidationResult {
         else {
           try {
             ruleOf({ type: "rule", rule: p.rule });
-            process = { type: "rule", rule: p.rule };
+            process = { type: "rule", rule: canonicalRule(p.rule) };
           } catch (e) {
             err("process.rule", (e as Error).message);
           }
@@ -253,6 +266,44 @@ export function validateBiotope(input: unknown): ValidationResult {
     }
   }
 
+  // Evolution
+  let evolution: BiotopeEvolution | undefined;
+  if (input.evolution !== undefined) {
+    const ev = input.evolution;
+    if (!isObject(ev)) err("evolution", 'Must be an object like { "mutation": 0.01, "species": [] }');
+    else {
+      unknownKeys(ev, ["mutation", "species"], "evolution", notes);
+      const mut = ev.mutation === undefined ? 0 : ev.mutation;
+      const mutOk = typeof mut === "number" && Number.isFinite(mut) && mut >= 0 && mut <= 1;
+      if (!mutOk) err("evolution.mutation", "Must be a number from 0 to 1 (the chance that a birth mutates)");
+      const species: BiotopeSpecies[] = [];
+      const list = ev.species === undefined ? [] : ev.species;
+      if (!Array.isArray(list)) err("evolution.species", "Must be a list");
+      else if (list.length > MAX_SPECIES) err("evolution.species", `At most ${MAX_SPECIES} species`);
+      else {
+        list.forEach((sp: unknown, i: number) => {
+          const at = `evolution.species[${i}]`;
+          if (!isObject(sp)) return err(at, 'Must be an object like { "color": "#cc0000", "rule": "B3/S23" }');
+          unknownKeys(sp, ["color", "rule"], at, notes);
+          const colorOk = typeof sp.color === "string" && parseColor(sp.color) !== undefined;
+          if (!colorOk) err(`${at}.color`, 'Must be a color like "#cc0000"');
+          let rule: string | undefined;
+          if (typeof sp.rule !== "string") err(`${at}.rule`, 'Needs a rule like "B36/S23" or a name like "highlife"');
+          else {
+            try {
+              parseRule(sp.rule);
+              rule = canonicalRule(sp.rule);
+            } catch (e) {
+              err(`${at}.rule`, (e as Error).message);
+            }
+          }
+          if (colorOk && rule !== undefined) species.push({ color: (sp.color as string).toLowerCase(), rule });
+        });
+      }
+      if (mutOk) evolution = { mutation: mut as number, species };
+    }
+  }
+
   if (errors.length > 0) return { errors, notes };
   const biotope: Biotope = {
     format: BIOTOPE_FORMAT,
@@ -267,6 +318,7 @@ export function validateBiotope(input: unknown): ValidationResult {
   };
   if (typeof input.description === "string") biotope.description = input.description;
   if (random) biotope.random = random;
+  if (evolution) biotope.evolution = evolution;
   return { biotope, errors, notes };
 }
 
@@ -284,6 +336,10 @@ export function parseBiotope(text: string): ValidationResult {
 /** Builds a new habitat holding the biotope: size, edge, process, colonies, cells, random scatter. */
 export function createHabitat(biotope: Biotope, rng: Rng = createRng(randomSeed())): Habitat {
   const habitat = new Habitat({ width: biotope.width, height: biotope.height, edge: biotope.edge, rule: ruleOf(biotope.process), rng });
+  if (biotope.evolution) {
+    habitat.mutation = biotope.evolution.mutation;
+    for (const sp of biotope.evolution.species) habitat.setSpecies(parseColor(sp.color) as number, parseRule(sp.rule));
+  }
   for (const c of biotope.colonies) {
     habitat.placeColony(c.type, c.x, c.y, c.color === undefined ? undefined : parseColor(c.color));
   }
@@ -322,6 +378,12 @@ export function captureBiotope(habitat: Habitat, name: string, process: ProcessS
     cells,
   };
   if (description) biotope.description = description;
+  if (habitat.mutation !== null) {
+    const species: BiotopeSpecies[] = [];
+    const alive = new Set(habitat.speciesCounts().map((x) => x.color));
+    for (const [color, rule] of habitat.speciesTable) if (alive.has(color)) species.push({ color: formatColor(color), rule: formatRule(rule) });
+    biotope.evolution = { mutation: habitat.mutation, species };
+  }
   return biotope;
 }
 
@@ -333,6 +395,7 @@ export function stringifyBiotope(b: Biotope): string {
   if (b.description !== undefined) parts.push(`  "description": ${line(b.description)}`);
   parts.push(`  "width": ${b.width}`, `  "height": ${b.height}`, `  "process": ${line(b.process)}`, `  "edge": ${line(b.edge)}`);
   if (b.random) parts.push(`  "random": ${line(b.random)}`);
+  if (b.evolution) parts.push(`  "evolution": ${b.evolution.species.length === 0 ? line(b.evolution) : `{\n    "mutation": ${b.evolution.mutation},\n    "species": ${list(b.evolution.species).replace(/\n/g, "\n  ")}\n  }`}`);
   parts.push(`  "colonies": ${list(b.colonies)}`, `  "cells": ${list(b.cells)}`);
   return `{\n${parts.join(",\n")}\n}\n`;
 }

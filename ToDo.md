@@ -63,11 +63,13 @@ DOM-free core, fully tested.
 - [x] Window buttons and controller buttons run the same commands
 - Milestone: test in the installed Mac app (the menu and the Dock icon cannot be tried in the sandbox; the browser check uses a fake `desktop` capability)
 
-## Phase 5 – Extras (scope decided by Bart4223 after phase 4)
-- [ ] Step back/forward with history
-- [ ] Compare view: two processes on the same starting state
-- [ ] More rule sets (HighLife, Seeds, Day and Night)
-- [ ] Real evolution: mutation of color/rules, competition between colonies
+## Phase 5 – Extras
+- [x] Step back/forward with history (◀ button, `back`, edits can be taken back too, exact replay incl. the random generator)
+- [x] Compare view: two processes on the same starting state (paired windows, same steps and edits, difference counter)
+- [x] More rule sets (HighLife, Seeds, Day and Night, Diamoeba, Maze, Coral, 34 Life, Anneal), usable by name
+- [x] Real evolution: species with their own rules, competition (most neighbors claim a newborn), mutation of rule and color; `evolution` in the biotope file; samples 17 and 18
+- Milestone: test phase 5 in the browser and the Mac app
+- Ideas for later: compare more than two processes, a species chart over time, saving a pair as one file
 
 ## Phase 6 – Wiki
 - [ ] One GIF per phase (640x480, 4:3 viewport, shared 48-color palette, dark Modern look)

@@ -5,6 +5,9 @@ export interface Rng {
   next(): number;
   /** Integer in [min, max], both inclusive. */
   int(min: number, max: number): number;
+  /** The generator's inner state, so that a history can be replayed exactly. */
+  state(): number;
+  setState(state: number): void;
 }
 
 /** mulberry32: tiny, fast, good enough for a simulation. */
@@ -18,6 +21,10 @@ export function createRng(seed: number): Rng {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
   return {
+    state: () => a,
+    setState: (v: number) => {
+      a = v >>> 0;
+    },
     next,
     int(min: number, max: number): number {
       return min + Math.floor(next() * (max - min + 1));
