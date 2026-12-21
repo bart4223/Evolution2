@@ -87,6 +87,7 @@ Evolution (phase 5, optional): `"evolution": { "mutation": 0.005, "species": [ {
 - `npm test` runs the core tests
 - `npm run build` writes `dist/Evolution.html`
 - `python3 tools/check_page.py` checks the built page in a browser (Playwright)
+- `python3 tools/make_gifs.py` records the wiki GIFs into `wiki/` (dark Modern look; `--classic`, `--light`, `--only <name>`, `--out <dir>`); see `wiki.md`
 
 ## Documents
 

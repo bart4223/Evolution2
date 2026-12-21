@@ -72,5 +72,5 @@ DOM-free core, fully tested.
 - Ideas for later: compare more than two processes, a species chart over time, saving a pair as one file
 
 ## Phase 6 – Wiki
-- [ ] One GIF per phase (640x480, 4:3 viewport, shared 48-color palette, dark Modern look)
-- [ ] `wiki.md` with English headings, recording script `tools/make_gifs.py`
+- [x] One GIF per phase (640x480, 4:3 viewport, shared 48-color palette, dark Modern look)
+- [x] `wiki.md` with English headings, recording script `tools/make_gifs.py`
