@@ -140,6 +140,11 @@ export function createShell(env: ShellEnv, fail: (text: string) => void): Shell 
 
     "run.all": () => env.windows().forEach((w) => w.setRunning(true)),
     "stop.all": () => env.windows().forEach((w) => w.setRunning(false)),
+    "reset.all": () => {
+      const list = env.windows().filter((w) => !w.follower);
+      list.forEach((w) => w.load(w.source));
+      env.print(`${list.length} habitat${list.length === 1 ? "" : "s"} reset.`);
+    },
     "step.all": () => env.windows().forEach((w) => !w.running && !w.follower && w.stepForward()),
 
     "colony.list": () => env.print(COLONIES.map((c) => `  ${c.id.padEnd(15)} ${String(c.points.length).padStart(3)} cells  ${c.label}`).join("\n")),

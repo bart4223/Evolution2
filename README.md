@@ -64,7 +64,7 @@ Decided while reading the old source (all tested):
 
 Optional fields: `description`, `edge` (default `bounded`), `process` (default Game of Life; `{ "type": "modulo2" }` or `{ "type": "rule", "rule": "B36/S23" }`, where the rule may also be a name like `"highlife"`), `colonies`, `cells` (`color`, `age`), and `random` (`{ "min": 200, "max": 400, "seed": 1 }`, scatters single creatures like the original's random Sample07; without `seed` every load differs). Colonies without `color` get a random green.
 
-Evolution (phase 5, optional): `"evolution": { "mutation": 0.002, "species": [ { "color": "#c0392b", "rule": "B3/S23" } ] }`. `mutation` (0 to 1) is the chance that a birth mutates; every color in `species` lives by its own rule, colors without an entry use the habitat's process. Saved biotopes keep the species that are alive.
+Evolution (phase 5, optional): `"evolution": { "mutation": 0.005, "species": [ { "color": "#c0392b", "rule": "B3/S23" } ] }`. `mutation` (0 to 1) is the chance that a birth mutates; every color in `species` lives by its own rule, colors without an entry use the habitat's process. Saved biotopes keep the species that are alive.
 
 ## Usage
 

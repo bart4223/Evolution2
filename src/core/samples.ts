@@ -115,11 +115,11 @@ export const NEW_SAMPLES: ReadonlyArray<Biotope> = [
       ],
     },
   }),
-  sample("Sample18", "Evolution: the Acorn grows on a torus, 0.2% of all births mutate color and rule", [c("Acorn", 46, 48, "#2e9e4f")], {
+  sample("Sample18", "Evolution: the Acorn grows on a torus, 0.5% of all births mutate color and rule", [c("Acorn", 46, 48, "#2e9e4f")], {
     width: 100,
     height: 100,
     edge: "torus",
-    evolution: { mutation: 0.002, species: [] },
+    evolution: { mutation: 0.005, species: [] },
   }),
 ];
 

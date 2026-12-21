@@ -65,6 +65,7 @@ export const COMMANDS: readonly CommandSpec[] = [
 
   { name: "run.all", params: [], description: "Start every habitat", menu: { section: "Simulation", label: "Run All", accel: "CmdOrCtrl+5" } },
   { name: "stop.all", params: [], description: "Stop every habitat", menu: { section: "Simulation", label: "Stop All", accel: "CmdOrCtrl+6" } },
+  { name: "reset.all", params: [], description: "Every habitat back to the biotope it was opened with", menu: { section: "Simulation", label: "Reset All" } },
   { name: "step.all", params: [], description: "One generation in every stopped habitat", menu: { section: "Simulation", label: "Step All", accel: "CmdOrCtrl+7" } },
 
   { name: "colony.list", params: [], description: "List the colonies that can be placed" },

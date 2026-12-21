@@ -195,6 +195,7 @@ export async function startApp(): Promise<void> {
   $("runAll").addEventListener("click", () => void shell.run("run.all"));
   $("stopAll").addEventListener("click", () => void shell.run("stop.all"));
   $("stepAll").addEventListener("click", () => void shell.run("step.all"));
+  $("resetAll").addEventListener("click", () => void shell.run("reset.all"));
   $("conSave").addEventListener("click", () => void saveLog());
   modernBox.addEventListener("change", () => {
     applyLook(modernBox.checked);
